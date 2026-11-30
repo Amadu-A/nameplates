@@ -56,16 +56,16 @@ class SvgRenderer:
             v[0],
             970,
             58,
-            22,
-            **{"text-anchor": "end", "textLength": 540, "lengthAdjust": "spacingAndGlyphs"},
+            min(22, 540 / max(len(v[0]), 1)),
+            **{"text-anchor": "end", "font-weight": "bold"},
         )
         text(
             group,
             v[1],
             500,
             105,
-            22,
-            **{"text-anchor": "middle", "textLength": 860, "lengthAdjust": "spacingAndGlyphs"},
+            min(22, 860 / max(len(v[1]), 1)),
+            **{"text-anchor": "middle"},
         )
         for j in range(12):
             y = 126 + j * 41
@@ -75,12 +75,9 @@ class SvgRenderer:
                 text(group, "под расчётным давлением, °C", 35, y + 34, 15)
             else:
                 text(group, self.labels[j + 2], 35, y + 27, 17)
-            attributes = (
-                {"textLength": 305, "lengthAdjust": "spacingAndGlyphs"}
-                if len(v[j + 2]) > 24
-                else {}
-            )
-            text(group, v[j + 2], 655, y + 27, 18, **attributes)
+            # Уменьшается весь шрифт, пропорции букв сохраняются.
+            size = min(18, 305 / max(len(v[j + 2]), 1))
+            text(group, v[j + 2], 655, y + 27, size)
             if j == 10 and not v[12]:
                 element(
                     group,
