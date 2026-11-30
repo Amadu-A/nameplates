@@ -1,0 +1,27 @@
+# .github/workflows/check.yml
+# Автоматические проверки программы без запуска на сервере.
+name: checks
+
+on: [push, pull_request]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest --cov --cov-report=term-missing
+      - run: node --test tests/frontend.mjs
+      - run: docker compose config --quiet
+      - run: docker build -t nameplates-check .
