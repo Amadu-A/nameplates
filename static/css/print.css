@@ -1,0 +1,9 @@
+/* static/css/print.css */
+/* Только печатный лист имеет физический размер; браузер не должен его уменьшать. */
+.print-sheet { display:none; }
+@media print {
+  .page > * { display:none!important; }
+  .page > .print-sheet { display:block!important; }
+  .print-sheet__image { display:block; width:200mm; height:150mm; }
+  @page { size:A4 landscape; margin:10mm; }
+}

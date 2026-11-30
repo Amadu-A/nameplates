@@ -1,0 +1,26 @@
+# compose.yaml
+# Независимый сервис шильдов. Общие сети, модели и базы не изменяются.
+# Приоритет: окружение команды > серверный .env > defaults ниже.
+name: neoterm-nameplates
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${NAMEPLATES_BIND_IP:-127.0.0.1}:${NAMEPLATES_PORT:-8503}:8001"
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"

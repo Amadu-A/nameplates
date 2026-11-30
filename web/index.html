@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- web/index.html -->
+<!-- Единственная страница редактора; макет формируется API, данные не сохраняются. -->
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Шильды НЕОТЕРМ</title><link rel="stylesheet" href="/static/css/style.css">
+<script type="module" src="/static/js/editor.js"></script></head>
+<body class="page"><header class="page__header">СТУДИЯ ШИЛЬДОВ / НЕОТЕРМ · Демонстрационная версия</header>
+<main class="page__content"><h1>Шильд 200 × 150 мм</h1><div class="editor">
+<form class="plate-form" data-form><h2>Данные изделия</h2><div data-fields></div>
+<button class="button" type="submit" data-refresh disabled>Обновить макет</button>
+<button class="button" type="button" data-reset disabled>Вернуть пример</button></form>
+<section class="editor__result" aria-labelledby="preview-title"><h2 id="preview-title">Предпросмотр</h2>
+<img class="editor__preview" data-preview alt="Предпросмотр шильда" hidden>
+<button class="button" type="button" data-download disabled>Скачать SVG</button>
+<button class="button" type="button" data-print disabled>Печать / сохранить PDF</button>
+<p data-status role="status" aria-live="polite">Загрузка…</p>
+<p>Макет требует согласования. QR-код фиксированный. Данные не сохраняются. ИИ не используется.</p>
+<p>Для печати: масштаб 100%, колонтитулы отключить. Проверьте размеры пробной распечаткой.</p>
+</section></div></main><div class="print-sheet" data-print-sheet></div></body></html>

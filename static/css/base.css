@@ -1,0 +1,9 @@
+/* static/css/base.css */
+/* Общие токены, типографика и каркас страницы редактора. */
+:root { --background:#edf3f5; --ink:#183239; --accent:#08796c; --radius:12px; }
+* { box-sizing:border-box; }
+body { margin:0; font:16px system-ui; background:var(--background); color:var(--ink); }
+p { line-height:1.6; }
+.page__header { background:#112e35; color:white; padding:24px 4%; }
+.page__content { padding:32px 4%; max-width:1600px; margin:auto; }
+:focus-visible { outline:3px solid #bd6400; outline-offset:3px; }

@@ -1,2 +1,5 @@
+# requirements.txt
+# Рабочие зависимости HTTP-слоя и слоистой конфигурации.
 fastapi==0.165.0
 uvicorn==0.54.0
+pydantic-settings>=2.6,<3

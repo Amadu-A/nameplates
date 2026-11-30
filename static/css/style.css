@@ -1,0 +1,6 @@
+/* static/css/style.css */
+/* Единая точка подключения независимых блоков интерфейса и печати. */
+@import url('./base.css');
+@import url('./blocks/editor.css');
+@import url('./blocks/form.css');
+@import url('./print.css');

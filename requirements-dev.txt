@@ -1,0 +1,8 @@
+# requirements-dev.txt
+# Проверки разработки, не требуются в рабочем контейнере.
+-r requirements.txt
+pytest>=8,<10
+pytest-cov>=6,<8
+ruff>=0.11,<1
+httpx>=0.28,<1
+PyYAML>=6,<7
