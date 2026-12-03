@@ -1,102 +1,103 @@
-# infrastructure/svg.py
-"""SVG-адаптер: XML-элементы экранируют текст; знаки загружаются при старте."""
+"""Самостоятельный редактируемый SVG из общей проверенной геометрии."""
 
 import xml.etree.ElementTree as ET
-from copy import deepcopy
 from pathlib import Path
 
-from domain.plate import Plate
-
-NS = "http://www.w3.org/2000/svg"
-ET.register_namespace("", NS)
+from domain.layout import INK, Layout, LayoutEngine
+from domain.plate import InvalidPlate, Plate
+from infrastructure.fonts import Fonts
+from infrastructure.vectors import NS, Vectors
 
 
 def element(parent, tag, **attributes):
-    """Добавляет SVG-элемент с заданными строковыми атрибутами."""
+    """Добавляет XML-элемент без интерполяции пользовательской разметки."""
     return ET.SubElement(parent, f"{{{NS}}}{tag}", {k: str(v) for k, v in attributes.items()})
 
 
-def text(parent, value, x, y, size=18, **attributes):
-    """Добавляет пользовательский текст как XML-текст, а не разметку."""
-    node = element(parent, "text", x=x, y=y, **{"font-size": size, **attributes})
-    node.text = value
-
-
 class SvgRenderer:
-    """Строит самостоятельный SVG с вложенными векторными знаками."""
+    """Адаптер SVG и совместимость с исходным портом генератора."""
 
-    def __init__(self, assets: Path, labels: list[str]) -> None:
-        """Читает только четыре доверенных локальных знака; ошибка блокирует старт."""
+    def __init__(self, assets: Path, labels: list[str], fonts: Fonts | None = None):
+        """Загружает доверенные векторы и локальные шрифты в composition root."""
         self.labels = labels
-        self.marks = {}
-        for name in ("logo", "made-in-russia", "eac", "qr"):
-            node = ET.parse(assets / f"{name}.svg").getroot()
-            if node.tag != f"{{{NS}}}svg":
-                raise ValueError("Неверный формат векторного знака.")
-            self.marks[name] = node
-
-    def mark(self, parent, name, x, y, width, height) -> None:
-        """Вставляет копию знака, сохраняя исходный viewBox и пропорции."""
-        node = deepcopy(self.marks[name])
-        node.attrib.update(
-            {k: str(v) for k, v in {"x": x, "y": y, "width": width, "height": height}.items()}
-        )
-        parent.append(node)
+        self.vectors = Vectors(assets)
+        self.fonts = fonts or Fonts(assets.parent / "static" / "fonts")
+        self.engine = LayoutEngine(self.fonts, self.vectors.ratios)
 
     def render(self, plate: Plate) -> str:
-        """Создаёт макет 200×150 мм в исходном порядке полей без внешних ссылок."""
-        v = plate.values
-        root = ET.Element(f"{{{NS}}}svg", width="200mm", height="150mm", viewBox="0 0 1000 750")
-        element(root, "rect", width=1000, height=750, fill="white")
-        element(root, "rect", x=10, y=10, width=980, height=730, fill="none", stroke="black")
-        self.mark(root, "logo", 30, 28, 330, 48)
-        group = element(root, "g", **{"font-family": "Arial,sans-serif", "fill": "black"})
-        text(
-            group,
-            v[0],
-            970,
-            58,
-            min(22, 540 / max(len(v[0]), 1)),
-            **{"text-anchor": "end", "font-weight": "bold"},
+        """Обеспечивает исходный порт, отклоняя геометрически неверный результат."""
+        layout = self.engine.fit(plate)
+        if layout.errors:
+            raise InvalidPlate("; ".join(layout.errors))
+        return self.export(layout)
+
+    def export(self, layout: Layout) -> str:
+        """Сериализует миллиметры, исходные знаки и встроенные подмножества шрифтов."""
+        g = layout.geometry
+        root = ET.Element(
+            f"{{{NS}}}svg", width=f"{g.W:g}mm", height=f"{g.V:g}mm", viewBox=f"0 0 {g.W:g} {g.V:g}"
         )
-        text(
-            group,
-            v[1],
-            500,
-            105,
-            min(22, 860 / max(len(v[1]), 1)),
-            **{"text-anchor": "middle"},
-        )
-        for j in range(12):
-            y = 126 + j * 41
-            element(group, "path", d=f"M25 {y}H975 M640 {y}V{y + 41}", stroke="black", fill="none")
-            if j == 8:
-                text(group, "Мин. допустимая температура стенки", 35, y + 16, 15)
-                text(group, "под расчётным давлением, °C", 35, y + 34, 15)
-            else:
-                text(group, self.labels[j + 2], 35, y + 27, 17)
-            # Уменьшается весь шрифт, пропорции букв сохраняются.
-            size = min(18, 305 / max(len(v[j + 2]), 1))
-            text(group, v[j + 2], 655, y + 27, size)
-            if j == 10 and not v[12]:
+        element(element(root, "defs"), "style").text = self.fonts.css(layout.texts)
+        for shape in layout.shapes:
+            attributes = {"id": shape.id, "stroke": INK, "stroke-width": g.t, "fill": "none"}
+            if shape.kind == "mark":
+                root.append(self.vectors.placed(shape))
+            elif shape.kind == "rect":
+                attributes["fill"] = "white" if shape.id == "outline" else "none"
                 element(
-                    group,
+                    root,
                     "rect",
-                    x=660,
-                    y=y + 5,
-                    width=130,
-                    height=31,
-                    stroke="black",
-                    fill="none",
-                    **{"stroke-dasharray": "4 3"},
+                    x=shape.x,
+                    y=shape.y,
+                    width=shape.width,
+                    height=shape.height,
+                    rx=shape.radius,
+                    **attributes,
                 )
-        element(group, "path", d="M25 618H975", stroke="black")
-        text(group, v[14], 35, 667, 20)
-        text(group, v[15], 35, 704, 20)
-        for args in [
-            ("made-in-russia", 680, 636, 56, 87),
-            ("eac", 770, 646, 65, 65),
-            ("qr", 865, 631, 95, 95),
-        ]:
-            self.mark(root, *args)
+            elif shape.kind == "circle":
+                element(
+                    root,
+                    "circle",
+                    cx=shape.x + shape.radius,
+                    cy=shape.y + shape.radius,
+                    r=shape.radius,
+                    **{**attributes, "stroke-dasharray": f"{4 * g.t} {2 * g.t}"},
+                )
+            elif shape.kind == "line":
+                element(
+                    root,
+                    "line",
+                    x1=shape.x,
+                    y1=shape.y,
+                    x2=shape.x + shape.width,
+                    y2=shape.y,
+                    **attributes,
+                )
+        for text in layout.texts:
+            node = element(
+                root,
+                "text",
+                x=text.x,
+                y=text.y,
+                fill=INK,
+                **{
+                    "data-field": text.id,
+                    "font-family": text.font,
+                    "font-size": text.size,
+                    "text-anchor": text.anchor,
+                    "font-kerning": "normal",
+                    "font-variant-ligatures": "none",
+                },
+            )
+            if len(text.runs) == 1 and text.runs[0].font == text.font:
+                node.text = text.value
+            else:
+                for run in text.runs:
+                    element(
+                        node,
+                        "tspan",
+                        x=run.x,
+                        y=run.y,
+                        **{"font-family": run.font, "font-size": run.size, "text-anchor": "start"},
+                    ).text = run.value
         return ET.tostring(root, encoding="unicode")

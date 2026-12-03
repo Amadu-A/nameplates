@@ -1,0 +1,39 @@
+{
+  "width": 100.0,
+  "designation": "ВКП-1",
+  "description": "Емкость",
+  "parameters": [
+    {
+      "id": "order",
+      "label": "Номер заказа",
+      "value": "ЗН00-000015"
+    },
+    {
+      "id": "volume",
+      "label": "Объём, м³",
+      "value": "16,4"
+    },
+    {
+      "id": "material",
+      "label": "Материал",
+      "value": "09Г2С"
+    },
+    {
+      "id": "design_temperature",
+      "label": "Температура, °C",
+      "value": "50"
+    },
+    {
+      "id": "year",
+      "label": "Год изготовления",
+      "value": "2026"
+    },
+    {
+      "id": "qc_stamp",
+      "label": "Клеймо технического контроля",
+      "value": ""
+    }
+  ],
+  "phone": "8 (800) 200 44 45",
+  "website": "www.neo-term.ru"
+}

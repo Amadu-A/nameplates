@@ -3,17 +3,30 @@
 <!-- Единственная страница редактора; макет формируется API, данные не сохраняются. -->
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Шильды НЕОТЕРМ</title><link rel="stylesheet" href="/static/css/style.css">
-<script type="module" src="/static/js/editor.js"></script></head>
-<body class="page"><header class="page__header">СТУДИЯ ШИЛЬДОВ / НЕОТЕРМ · Демонстрационная версия</header>
-<main class="page__content"><h1>Шильд 200 × 150 мм</h1><div class="editor">
-<form class="plate-form" data-form><h2>Данные изделия</h2><div data-fields></div>
+<script type="module" src="/static/js/editor.js"></script>
+<style data-print-page></style></head>
+<body class="page"><header class="page__header">СТУДИЯ ШИЛЬДОВ / НЕОТЕРМ</header>
+<main class="page__content"><h1 data-dimensions>Расчёт шильда</h1><div class="editor">
+<form class="plate-form" data-form><h2>Данные изделия</h2>
+<label class="plate-form__label" for="width">Ширина шильда, мм</label>
+<input class="plate-form__input" id="width" data-width type="number" step="any" value="200" required>
+<p>Высота и геометрия рассчитываются автоматически по правилам v2.2.</p><div data-fields></div>
+<h3>Параметры</h3><div data-parameters></div>
+<button class="button" type="button" data-add disabled>Добавить параметр</button><div data-contacts></div>
 <button class="button" type="submit" data-refresh disabled>Обновить макет</button>
-<button class="button" type="button" data-reset disabled>Вернуть пример</button></form>
+<button class="button" type="button" data-reset disabled>Вернуть пример</button>
+<button class="button" type="button" data-upload>Загрузить файл</button>
+<input data-files type="file" multiple hidden><p>Извлечение данных из документов — следующий этап NEO-22.</p></form>
 <section class="editor__result" aria-labelledby="preview-title"><h2 id="preview-title">Предпросмотр</h2>
 <img class="editor__preview" data-preview alt="Предпросмотр шильда" hidden>
 <button class="button" type="button" data-download disabled>Скачать SVG</button>
-<button class="button" type="button" data-print disabled>Печать / сохранить PDF</button>
+<button class="button" type="button" data-pdf disabled>Скачать PDF</button>
+<button class="button" type="button" data-dxf disabled>Скачать DXF</button>
+<button class="button" type="button" data-print disabled>Печать 100%</button>
 <p data-status role="status" aria-live="polite">Загрузка…</p>
-<p>Макет требует согласования. QR-код фиксированный. Данные не сохраняются. ИИ не используется.</p>
-<p>Для печати: масштаб 100%, колонтитулы отключить. Проверьте размеры пробной распечаткой.</p>
+<details><summary>Расчёт и проверка макета</summary><pre class="editor__calculation" data-calculation></pre>
+<button class="button" type="button" data-report-download disabled>Скачать расчёт JSON</button></details>
+<p>QR-код фиксированный. Данные не сохраняются. Макет требует производственной приёмки.</p>
+<p>CDR: импортируйте SVG в лицензированный CorelDRAW и сохраните как CDR. Прямой экспорт требует согласования версии.</p>
+<p>Печать: масштаб 100%, колонтитулы отключить. Используйте лист, вмещающий шильд; для больших размеров скачайте PDF. Проверьте размеры пробной распечаткой.</p>
 </section></div></main><div class="print-sheet" data-print-sheet></div></body></html>

@@ -1,46 +1,52 @@
-<!-- docs/DEPLOYMENT.md -->
-# Размещение на Linux
+# Обновление существующего сервиса
 
-Все команды выполняются из папки отдельного репозитория шильдов. Не из shared-infrastructure. Его контейнеры, сети и volumes изменять не нужно.
+Цель: `/home/emelyanova/projects/nameplates`, ветка `main`, репозиторий `git@github.com:neo-term-it/nameplates.git`, контейнер `neoterm-nameplates-web-1`, LAN `http://192.168.55.3:8503`.
 
-Перед запуском проверить актуальный runtime:
-
-```bash
-docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
-docker network ls
-sudo ss -ltnp 'sport = :8503'
-```
-
-Если порт занят — выбрать другой, не останавливать чужой сервис. При необходимости доступа из LAN добавить в серверный .env только переопределение NAMEPLATES_BIND_IP (адрес сервера, подтверждённый оператором). Например, если адрес всё ещё 192.168.55.3:
-
-```dotenv
-NAMEPLATES_BIND_IP=192.168.55.3
-```
-
-Без этого переопределения доступ только через 127.0.0.1 на сервере. Настроить разрешённую корпоративную сеть и вход совместно с ИТ.
-
-Проверка конфигурации не запускает программу:
+Git выполняется владельцем репозитория. Во время проверки SSH под `main` работал, но `sudo -n -iu emelyanova` вернул `interactive authentication is required`; прямой SSH под `emelyanova` отклонён. Для обновления необходимо интерактивно аутентифицироваться в sudo. Пароль не следует записывать в команды или передавать в репозиторий.
 
 ```bash
-docker compose config --quiet
-```
+ssh main@aistation
+sudo -iu emelyanova
+cd /home/emelyanova/projects/nameplates
 
-После проверки и разрешения запуска:
+# Остановиться при неожиданном владельце, ветке, remote или локальных изменениях.
+test "$(id -un)" = emelyanova || exit 1
+test "$(git branch --show-current)" = main || exit 1
+test "$(git remote get-url origin)" = git@github.com:neo-term-it/nameplates.git || exit 1
+git status --short
+test -z "$(git status --porcelain)" || exit 1
+previous_commit=$(git rev-parse HEAD)
+printf '%s\n' "$previous_commit" | tee .git/nameplates-before-neo21
 
-```bash
-docker compose up -d --build
+# Сохранить отображаемую публикацию; не менять .env, bind IP и порт.
+docker inspect --format '{{json .HostConfig.PortBindings}}' neoterm-nameplates-web-1
+docker compose config --quiet || exit 1
+git pull --ff-only origin main || exit 1
+docker compose config --quiet || exit 1
+docker compose build web || exit 1
+docker compose up -d --no-deps web || exit 1
+
 docker compose ps
-curl --fail http://127.0.0.1:8503/health
-```
-
-В curl использовать фактический bind IP, если localhost заменён на адрес LAN. Проверить редактор, экспорт, печать, QR и доступ коллег. Только после этого считать deployment проверенным.
-
-Диагностика:
-
-```bash
+docker inspect --format '{{json .HostConfig.PortBindings}}' neoterm-nameplates-web-1
+docker compose exec -T web python scripts/smoke.py
+curl --fail http://192.168.55.3:8503/health
 docker compose logs --tail=100 web
 ```
 
-Остановка только этого проекта: docker compose stop. Удаление данных и down -v не требуются.
+`smoke.py` проверяет `/health`, страницу, доступность обоих файлов шрифтов, контрольный расчёт, автономный SVG, PDF и DXF. Он использует только стандартную библиотеку Python и ничего не сохраняет. Если контейнер ещё запускается, повторить smoke после его готовности. Проверить, что публикация до и после совпадает. Не подставлять localhost вместо LAN bind при внешнем curl.
 
-Для обновления сохранить текущий commit, выполнить git pull, проверки и docker compose up -d --build. Для возврата переключиться на сохранённый commit и повторить сборку/запуск только этого проекта; проверить health. При изменении окружения нужен recreate контейнера web. Миграций нет.
+С отдельного компьютера локальной сети открыть `http://192.168.55.3:8503`: изменить ширину, строки и порядок, скачать все три формата, открыть DXF в рабочем CAD, напечатать в масштабе 100%, проверить линейкой размеры и отсканировать QR. Для листа меньше шильда выбрать подходящий формат бумаги; автоматическое уменьшение выключить. Сторонние сервисы, общие сети и публикация в Интернет не меняются.
+
+Если нужен откат, использовать записанный commit и пересобрать только этот проект. Рабочее дерево должно оставаться чистым:
+
+```bash
+cd /home/emelyanova/projects/nameplates
+test -z "$(git status --porcelain)" || exit 1
+git switch --detach "$(cat .git/nameplates-before-neo21)"
+docker compose build web
+docker compose up -d --no-deps web
+curl --fail http://192.168.55.3:8503/health
+# После устранения причины: git switch main, затем обычные проверки и пересборка.
+```
+
+Не выполнять глобальную очистку Docker, `down -v`, удаление чужих образов/сетей/volumes, перенос проекта или запуск второго опубликованного экземпляра. Серверный `.env` не перезаписывать. Проверочные Docker-образы не являются обновлением production.

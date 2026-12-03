@@ -4,6 +4,7 @@
 @media print {
   .page > * { display:none!important; }
   .page > .print-sheet { display:block!important; }
-  .print-sheet__image { display:block; width:200mm; height:150mm; }
-  @page { size:A4 landscape; margin:10mm; }
+  html, body.page { margin:0; padding:0; background:white; }
+  .print-sheet__image { display:block; max-width:none; max-height:none; }
+  @page { margin:0; }
 }

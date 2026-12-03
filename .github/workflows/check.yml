@@ -23,5 +23,7 @@ jobs:
       - run: ruff format --check .
       - run: pytest --cov --cov-report=term-missing
       - run: node --test tests/frontend.mjs
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/browser_check.py
       - run: docker compose config --quiet
       - run: docker build -t nameplates-check .

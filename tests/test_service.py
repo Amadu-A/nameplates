@@ -38,7 +38,7 @@ def test_svg(values):
         assert texts.index("Номер заказа") < texts.index("Материал")
 
 
-@pytest.mark.parametrize("value", ["", "   ", "x" * 46, "abc\n", "\x00", "\ud800"])
+@pytest.mark.parametrize("value", ["", "   ", "x" * 2049, "abc\n", "\x00", "\ud800"])
 def test_invalid(values, value):
     """Некорректные и слишком длинные значения не попадают в макет."""
     values[0] = value

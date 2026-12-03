@@ -3,3 +3,7 @@
 fastapi==0.165.0
 uvicorn==0.54.0
 pydantic-settings>=2.6,<3
+fonttools==4.69.1
+uharfbuzz==0.57.0
+fpdf2==2.9.0
+ezdxf==1.4.5

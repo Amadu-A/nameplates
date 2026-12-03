@@ -2,3 +2,9 @@
 __pycache__/
 .env
 *.pptx
+.idea/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/artifacts/

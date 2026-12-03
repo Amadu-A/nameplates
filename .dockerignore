@@ -14,3 +14,8 @@ htmlcov
 node_modules
 tests
 .github
+.idea
+examples
+static/fonts/europecond-bold.otf
+static/fonts/Segoe UI.ttf
+static/fonts/Segoe UI Bold.ttf

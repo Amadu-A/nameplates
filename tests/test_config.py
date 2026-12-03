@@ -51,7 +51,7 @@ def test_architecture():
 def test_documentation():
     """У каждого Python-файла, класса и функции есть русская документация."""
     for path in ROOT.rglob("*.py"):
-        if "__pycache__" in path.parts:
+        if {"__pycache__", ".venv", ".git", "node_modules"} & set(path.parts):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         assert ast.get_docstring(tree), path

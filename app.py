@@ -9,6 +9,8 @@ from fastapi.staticfiles import StaticFiles
 
 from application.generate import GeneratePlate
 from core.settings import ROOT, Settings
+from infrastructure.export import Exporter
+from infrastructure.fonts import Fonts
 from infrastructure.svg import SvgRenderer
 from web.routes import make_router
 
@@ -20,9 +22,14 @@ def create_app() -> FastAPI:
         level=settings.log_level,
         format="%(asctime)s level=%(levelname)s service=nameplates %(message)s",
     )
+    for name in ("fontTools", "ezdxf", "fpdf"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     catalog = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
-    renderer = SvgRenderer(ROOT / "assets", [row[0] for row in catalog])
-    service = GeneratePlate(renderer)
+    fonts = Fonts(ROOT / "static" / "fonts")
+    labels = [row[0] for row in catalog]
+    renderer = SvgRenderer(ROOT / "assets", labels, fonts)
+    exporter = Exporter(fonts, renderer.vectors)
+    service = GeneratePlate(renderer, renderer.engine, exporter, labels, fonts.info)
     application = FastAPI(title="Шильды НЕОТЕРМ", docs_url=None, redoc_url=None)
     application.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     application.include_router(make_router(service, ROOT, catalog))

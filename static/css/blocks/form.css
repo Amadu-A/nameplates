@@ -5,3 +5,5 @@
 .plate-form__input { width:100%; font:inherit; padding:10px; border:1px solid #8ba5ae; border-radius:6px; }
 .button { background:var(--accent); color:white; border:0; border-radius:8px; padding:13px 18px; font:600 16px system-ui; margin:8px 6px 8px 0; cursor:pointer; }
 .button:disabled { opacity:.5; cursor:wait; }
+.plate-form__parameter { min-width:0; border:1px solid #bdcbd0; margin:16px 0; border-radius:6px; padding:10px; }
+.button--small { font-size:14px; padding:8px 10px; }
