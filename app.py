@@ -5,6 +5,8 @@ import json
 import logging
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from application.generate import GeneratePlate
@@ -13,6 +15,12 @@ from infrastructure.export import Exporter
 from infrastructure.fonts import Fonts
 from infrastructure.svg import SvgRenderer
 from web.routes import make_router
+
+
+async def invalid_request(_request, error: RequestValidationError) -> JSONResponse:
+    """Возвращает ошибки полей без исходных значений, включая непредставимые в JSON числа."""
+    details = [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": details})
 
 
 def create_app() -> FastAPI:
@@ -31,6 +39,7 @@ def create_app() -> FastAPI:
     exporter = Exporter(fonts, renderer.vectors)
     service = GeneratePlate(renderer, renderer.engine, exporter, labels, fonts.info)
     application = FastAPI(title="Шильды НЕОТЕРМ", docs_url=None, redoc_url=None)
+    application.add_exception_handler(RequestValidationError, invalid_request)
     application.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     application.include_router(make_router(service, ROOT, catalog))
     return application

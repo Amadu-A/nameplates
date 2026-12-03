@@ -1,6 +1,7 @@
 """HTTP, автономность SVG, встроенный PDF и настоящий редактируемый DXF."""
 
 import base64
+import json
 import re
 import xml.etree.ElementTree as ET
 from io import BytesIO, StringIO
@@ -103,6 +104,26 @@ def test_transport_width(client, payload, width):
     """Транспорт не превращает логические и строковые значения в корректный размер."""
     payload["width"] = width
     assert client.post("/api/render", json=payload).status_code == 422
+
+
+@pytest.mark.parametrize("width", [float("inf"), float("nan"), 1e308, 5081])
+def test_extreme_width(client, payload, width):
+    """Чрезмерная ширина даёт читаемый отказ до расчёта и скачивания."""
+    payload["width"] = width
+    for endpoint in ("/api/layout", "/api/render", "/api/export/pdf", "/api/export/dxf"):
+        response = client.post(
+            endpoint, content=json.dumps(payload), headers={"Content-Type": "application/json"}
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"]
+
+
+def test_holes_inside_rounded_outline(client, payload):
+    """Фиксированные отверстия не могут пересекать внешнее скругление."""
+    payload["width"] = 1000
+    result = client.post("/api/layout", json=payload).json()
+    assert any("отверстия заходят на скругление" in error for error in result["report"]["errors"])
+    assert result["svg"] is None
 
 
 def test_mixed_contract_and_unknown_format(client, payload):

@@ -20,6 +20,8 @@ LEGACY_IDS = (
 )
 MAX_TEXT = 2048
 MAX_PARAMETERS = 128
+# Предельная страница PDF в используемой шкале 1 pt = 1/72 дюйма.
+MAX_DOCUMENT_WIDTH_MM = 14_400 / 72 * 25.4
 
 
 class InvalidPlate(ValueError):
@@ -94,6 +96,10 @@ class Plate:
             raise InvalidPlate("Ширина не представима конечным числом миллиметров.") from error
         if isinstance(width, bool) or not math.isfinite(numeric_width) or numeric_width <= 0:
             raise InvalidPlate("Ширина должна быть конечным положительным числом в миллиметрах.")
+        if numeric_width > MAX_DOCUMENT_WIDTH_MM:
+            raise InvalidPlate(
+                f"Ширина превышает технический предел экспорта и печати ({MAX_DOCUMENT_WIDTH_MM:g} мм)."
+            )
         designation, description, phone, website = map(
             clean, (designation, description, phone, website)
         )

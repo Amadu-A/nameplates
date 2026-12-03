@@ -1,32 +1,81 @@
 <!doctype html>
-<!-- web/index.html -->
-<!-- Единственная страница редактора; макет формируется API, данные не сохраняются. -->
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Шильды НЕОТЕРМ</title><link rel="stylesheet" href="/static/css/style.css">
-<script type="module" src="/static/js/editor.js"></script>
-<style data-print-page></style></head>
-<body class="page"><header class="page__header">СТУДИЯ ШИЛЬДОВ / НЕОТЕРМ</header>
-<main class="page__content"><h1 data-dimensions>Расчёт шильда</h1><div class="editor">
-<form class="plate-form" data-form><h2>Данные изделия</h2>
-<label class="plate-form__label" for="width">Ширина шильда, мм</label>
-<input class="plate-form__input" id="width" data-width type="number" step="any" value="200" required>
-<p>Высота и геометрия рассчитываются автоматически по правилам v2.2.</p><div data-fields></div>
-<h3>Параметры</h3><div data-parameters></div>
-<button class="button" type="button" data-add disabled>Добавить параметр</button><div data-contacts></div>
-<button class="button" type="submit" data-refresh disabled>Обновить макет</button>
-<button class="button" type="button" data-reset disabled>Вернуть пример</button>
-<button class="button" type="button" data-upload>Загрузить файл</button>
-<input data-files type="file" multiple hidden><p>Извлечение данных из документов — следующий этап NEO-22.</p></form>
-<section class="editor__result" aria-labelledby="preview-title"><h2 id="preview-title">Предпросмотр</h2>
-<img class="editor__preview" data-preview alt="Предпросмотр шильда" hidden>
-<button class="button" type="button" data-download disabled>Скачать SVG</button>
-<button class="button" type="button" data-pdf disabled>Скачать PDF</button>
-<button class="button" type="button" data-dxf disabled>Скачать DXF</button>
-<button class="button" type="button" data-print disabled>Печать 100%</button>
-<p data-status role="status" aria-live="polite">Загрузка…</p>
-<details><summary>Расчёт и проверка макета</summary><pre class="editor__calculation" data-calculation></pre>
-<button class="button" type="button" data-report-download disabled>Скачать расчёт JSON</button></details>
-<p>QR-код фиксированный. Данные не сохраняются. Макет требует производственной приёмки.</p>
-<p>CDR: импортируйте SVG в лицензированный CorelDRAW и сохраните как CDR. Прямой экспорт требует согласования версии.</p>
-<p>Печать: масштаб 100%, колонтитулы отключить. Используйте лист, вмещающий шильд; для больших размеров скачайте PDF. Проверьте размеры пробной распечаткой.</p>
-</section></div></main><div class="print-sheet" data-print-sheet></div></body></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Студия шильдов НЕОТЕРМ</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script type="module" src="/static/js/editor.js"></script>
+  <style data-print-page></style>
+</head>
+<body class="page">
+  <main class="page__content">
+    <header class="page__header"><h1>Студия шильдов НЕОТЕРМ</h1></header>
+    <div class="editor">
+      <form class="plate-form panel" data-form novalidate>
+        <h2>Данные изделия</h2>
+        <fieldset class="plate-form__fields" data-form-fields disabled>
+          <div class="plate-form__pair">
+            <label for="width">Ширина, мм
+              <input id="width" name="width" class="plate-form__input" data-width type="number" step="any" required>
+            </label>
+            <label for="height">Высота, мм
+              <input id="height" class="plate-form__input" data-height readonly>
+            </label>
+          </div>
+          <div data-fields></div>
+          <section class="plate-form__section" aria-labelledby="parameters-title">
+            <h2 id="parameters-title">Характеристики</h2>
+            <div class="plate-form__parameters" data-parameters></div>
+            <button class="button button--plain" type="button" data-add>＋ Добавить параметр</button>
+          </section>
+          <section class="plate-form__section" aria-labelledby="contacts-title">
+            <h2 id="contacts-title">Контакты</h2>
+            <div class="plate-form__pair" data-contacts></div>
+          </section>
+          <div class="plate-form__actions">
+            <button class="button" type="submit" data-refresh>Обновить макет</button>
+            <button class="button button--plain" type="button" data-reset>Вернуть пример</button>
+          </div>
+        </fieldset>
+        <button class="button button--plain" type="button" data-retry hidden>Загрузить пример повторно</button>
+      </form>
+      <section class="editor__result panel" aria-labelledby="preview-title">
+        <div class="editor__heading">
+          <h2 id="preview-title">Предпросмотр</h2>
+          <button class="icon-button" type="button" data-zoom aria-label="Увеличить предпросмотр" title="Увеличить предпросмотр" disabled>⤢</button>
+        </div>
+        <p class="editor__dimensions" data-dimensions>—</p>
+        <div class="editor__stage">
+          <img class="editor__preview" data-preview alt="Предпросмотр шильда" hidden>
+        </div>
+        <p class="editor__status" data-status role="status" aria-live="polite">Загружаем пример…</p>
+        <div class="editor__export" aria-label="Экспорт">
+          <button class="button" type="button" data-download aria-label="Скачать SVG" disabled>↓ SVG</button>
+          <button class="button" type="button" data-pdf aria-label="Скачать PDF" disabled>↓ PDF</button>
+          <button class="button" type="button" data-dxf aria-label="Скачать DXF" disabled>↓ DXF</button>
+          <button class="button" type="button" data-print title="Печать в масштабе 100%" disabled>Печать</button>
+        </div>
+        <details class="editor__details" data-details>
+          <summary>Расчёт и проверка макета</summary>
+          <div data-calculation></div>
+          <button class="button button--plain" type="button" data-report-download disabled>Скачать расчёт JSON</button>
+        </details>
+        <dl class="editor__summary" data-summary hidden></dl>
+        <div class="editor__upload">
+          <button class="button button--plain" type="button" data-upload aria-describedby="upload-hint" disabled>Загрузить файл</button>
+          <small id="upload-hint">Автоматическое заполнение из документов пока недоступно.</small>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog class="zoom" data-zoom-dialog aria-labelledby="zoom-title">
+    <div class="editor__heading">
+      <h2 id="zoom-title">Увеличенный предпросмотр</h2>
+      <form method="dialog"><button class="button button--plain">Закрыть</button></form>
+    </div>
+    <img data-zoom-image alt="Увеличенный шильд">
+  </dialog>
+  <div class="print-sheet" data-print-sheet></div>
+</body>
+</html>

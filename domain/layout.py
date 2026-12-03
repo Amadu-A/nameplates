@@ -1,6 +1,7 @@
 """Единая геометрия в миллиметрах и проверка фактических границ макета v2.2."""
 
 from dataclasses import asdict, dataclass, field
+from math import hypot
 from typing import Protocol
 
 from domain.plate import Plate
@@ -337,6 +338,11 @@ class LayoutEngine:
     def validate(self, layout: Layout):
         """Проверяет реальные границы, абрисы, пары элементов и фиксированные отверстия."""
         g = layout.geometry
+        corner = max(0, g.R + g.t / 2 - 4)
+        if corner and hypot(corner, corner) + 1.5 + g.t / 2 > g.R - g.t / 2:
+            layout.errors.append(
+                "Крепёжные отверстия заходят на скругление контура. Уменьшите ширину."
+            )
         objects = [(t.id, t.box) for t in layout.texts if t.value]
         for shape in layout.shapes:
             if shape.id == "outline":

@@ -1,9 +1,13 @@
 /* static/css/base.css */
 /* Общие токены, типографика и каркас страницы редактора. */
-:root { --background:#edf3f5; --ink:#183239; --accent:#08796c; --radius:12px; }
+:root { --background:#edf3f5; --ink:#183239; --accent:#08796c; --muted:#50666d; --border:#cbd9dd; --radius:9px; }
 * { box-sizing:border-box; }
-body { margin:0; font:16px system-ui; background:var(--background); color:var(--ink); }
-p { line-height:1.6; }
-.page__header { background:#112e35; color:white; padding:24px 4%; }
-.page__content { padding:32px 4%; max-width:1600px; margin:auto; }
+body { margin:0; font:14px/1.4 system-ui,sans-serif; background:var(--background); color:var(--ink); }
+h1, h2, p { margin:0; }
+h1 { font-size:1.12rem; }
+h2 { font-size:.94rem; }
+.page__content { padding:14px; max-width:1340px; margin:auto; }
+.page__header { background:#112e35; color:white; padding:11px 16px; margin-bottom:10px; border-radius:var(--radius); }
+.panel { min-width:0; background:white; border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; }
+[hidden] { display:none!important; }
 :focus-visible { outline:3px solid #bd6400; outline-offset:3px; }
