@@ -3,9 +3,11 @@
 
 import json
 import xml.etree.ElementTree as ET
+from io import BytesIO
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app import app
 from application.generate import GeneratePlate
@@ -76,6 +78,23 @@ def test_missing_assets(tmp_path):
     """Приложение не готово к работе без обязательных знаков."""
     with pytest.raises(FileNotFoundError):
         SvgRenderer(tmp_path, [])
+
+
+def test_favicons():
+    """Страница подключает доступные векторный и многоразмерный значки."""
+    with TestClient(app) as client:
+        page = client.get("/").text
+        assert 'rel="icon" href="/static/favicon.svg"' in page
+        assert 'rel="icon" href="/favicon.ico"' in page
+        svg = client.get("/static/favicon.svg")
+        assert svg.headers["content-type"].startswith("image/svg+xml")
+        assert ET.fromstring(svg.content).tag == "{http://www.w3.org/2000/svg}svg"
+        ico = client.get("/favicon.ico")
+        assert ico.headers["content-type"] == "image/x-icon"
+        with Image.open(BytesIO(ico.content)) as image:
+            assert image.ico.sizes() == {(16, 16), (32, 32), (48, 48)}
+            for size in image.ico.sizes():
+                assert image.ico.getimage(size).size == size
 
 
 def test_http(values):

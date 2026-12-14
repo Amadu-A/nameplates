@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>Студия шильдов НЕОТЕРМ</title>
+  <rect width="32" height="32" rx="6" fill="#112e35"/>
+  <rect x="2" y="2" width="28" height="28" rx="4" fill="#fff"/>
+  <g fill="#50666d">
+    <circle cx="5" cy="5" r="1.5"/>
+    <circle cx="27" cy="5" r="1.5"/>
+    <circle cx="5" cy="27" r="1.5"/>
+    <circle cx="27" cy="27" r="1.5"/>
+  </g>
+  <path fill="#112e35" d="M8 6h4v20H8zm12 0h4v20h-4z"/>
+  <path fill="#d2204e" d="M12 12h8v3h-8z"/>
+  <path fill="#2a64a0" d="M12 17h8v3h-8z"/>
+</svg>

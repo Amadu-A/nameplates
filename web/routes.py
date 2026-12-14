@@ -80,6 +80,11 @@ def make_router(service: GeneratePlate, root: Path, catalog: list) -> APIRouter:
         """Отдаёт существующий редактор."""
         return FileResponse(root / "web" / "index.html")
 
+    @router.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> FileResponse:
+        """Отдаёт значок для клиентов, запрашивающих ICO в корне сайта."""
+        return FileResponse(root / "static" / "favicon.ico", media_type="image/x-icon")
+
     @router.get("/health")
     def health() -> dict[str, str]:
         """Подтверждает старт после проверки шрифтов и векторов."""
