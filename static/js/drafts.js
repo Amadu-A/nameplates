@@ -12,6 +12,9 @@ export const titles = {
 };
 const rows = ['order','scheme','dimensions','heat_load','temperatures','inlet_dn','coolant',
   'mass_actual','climate_rating','manufacture_date','qc_stamp','standard'];
+const connectionFields = ['heat_load','temperatures','inlet_dn'];
+const drawingFields = [...connectionFields,'dimensions',...axes,'designation','description','coolant'];
+const scopeFields = ['mass_actual','climate_rating','manufacture_date','scheme'];
 const empty = () => ({value:'', status:'missing', options:[], source:null});
 export const group = key => axes.includes(key) ? 'dimensions' :
   ['temp_supply','temp_return'].includes(key) ? 'temperatures' : key;
@@ -42,15 +45,97 @@ function setValue(d, key) {
   }
 }
 
+// Сопоставляем ручной ввод с исходными предложениями, независимо от решений в d.fields.
+const editId = key => axes.includes(key) ? 'axis:'+key : key;
+const rowFor = (d,key) => d.form.parameters.find(p=>p.id===key);
+function context(d,key) {
+  if(scopeFields.includes(key)) return JSON.stringify([d.scope]);
+  if(!drawingFields.includes(key)) return null;
+  const ed=edition(d);
+  const connected=connectionFields.includes(key);
+  const flow=connected ? ed?.flows[d.pair] : null;
+  const fields=connected ? flow?.fields : ed?.fields;
+  const pair=flow && [flow.page,flow.supply ?? d.pair,flow.back,flow.lines,flow.label];
+  const proof=parts(key).map(k=>{
+    const field=fields?.[k];
+    if(!field) return null;
+    // Уточнения для сведения и порядок загрузки приложений не меняют основание ввода.
+    const identity=v=>JSON.stringify([
+      v.doc,v.revision,v.page,v.sheet,v.boxes,v.paragraph,v.raw,v.unit,v.value,v.role,v.regimes,
+    ]);
+    const options=field.options.filter(v=>v.status!=='context').map(identity).sort();
+    return [field.value,field.source && identity(field.source),options];
+  });
+  return JSON.stringify([d.selected,d.scope,pair,proof]);
+}
+
+function manualValue(d,key) {
+  if(axes.includes(key)) return d.fields[key]?.value ?? '';
+  if(key==='designation' || key==='description') return d.form[key];
+  return rowFor(d,key)?.value ?? '';
+}
+
+// Пока решение не принято, набор нового текста не снимает блокировку.
+function markManual(d,key,value,explicit=false) {
+  d.edits[editId(key)]=++d.version;
+  const basis=context(d,key);
+  if(basis===null) return;
+  if(!explicit && pending(d,key)) return;
+  if(value.trim()) d.manual[key]={basis,value,label:rowFor(d,key)?.label};
+  else delete d.manual[key];
+}
+
+function pending(d,key) {
+  const saved=d.manual[key];
+  return !!saved && (saved.basis!==context(d,key) || saved.value!==manualValue(d,key));
+}
+
+export function manualReview(d,key) {
+  if(!pending(d,key)) return null;
+  const fields=axes.includes(key) ? edition(d)?.fields : d.fields;
+  const proposal=combined(fields || {},key);
+  const unit=key==='heat_load' ? fields?.heat_load?.source?.unit : axes.includes(key) ? 'мм' : '';
+  return {previous:d.manual[key].value,current:manualValue(d,key),proposal,unit,
+    label:d.manual[key].label};
+}
+
+export function resolveManual(d,key,decision) {
+  const review=manualReview(d,key);
+  if(!review) return;
+  if(decision==='accept') {
+    if(!review.proposal) return;
+    delete d.manual[key];
+    delete d.edits[editId(key)];
+    for(const k of parts(key)) {
+      if(axes.includes(k)) d.fields[k]=structuredClone(edition(d).fields[k]);
+      const field=d.fields[k];
+      if(field.source) choose(d,k,field.source);
+    }
+    setValue(d,key);
+    return;
+  }
+  if(!['keep','clear','edited'].includes(decision)) return;
+  const value=decision==='keep' ? review.previous : decision==='edited' ? review.current : '';
+  if(axes.includes(key)) changeAxis(d,key,value,true);
+  else {
+    if(key==='designation' || key==='description') d.form[key]=value;
+    else rowFor(d,key).value=value;
+    markManual(d,key,value,true);
+  }
+}
+
 export function recordForm(d,form) {
   const edit = key => { d.edits[key] = ++d.version; };
-  for (const k of ['designation','description','width','phone','website']) {
+  for (const k of ['designation','description']) {
+    if (form[k] !== d.form[k]) markManual(d,k,form[k]);
+  }
+  for (const k of ['width','phone','website']) {
     if (form[k] !== d.form[k]) edit(k === 'width' ? 'plateWidth' : k);
   }
   const old = d.form.parameters;
   for (const row of form.parameters) {
     const prev = old.find(p => p.id === row.id);
-    if (prev?.value !== row.value) edit(row.id);
+    if (prev?.value !== row.value) markManual(d,row.id,row.value);
     if (prev?.label !== row.label) edit('label:'+row.id);
   }
   if (old.map(p=>p.id).join() !== form.parameters.map(p=>p.id).join()) edit('orderOfRows');
@@ -84,7 +169,12 @@ function applyFields(d,fields,keep) {
   }
 }
 
-export function selectPair(d,index,keep=false) {
+export function selectPair(d,index) {
+  d.pairExplicit=true;
+  if(index!==d.pair) applyPair(d,index,false);
+}
+
+function applyPair(d,index,keep) {
   d.pair = index;
   const ed = edition(d);
   const flow = ed.flows[index];
@@ -102,7 +192,8 @@ export function selectPair(d,index,keep=false) {
 }
 
 export const edition = d => d?.node.editions.find(e => e.id === d.selected);
-export function selectEdition(d,id,keep=false) {
+export function selectEdition(d,id) {
+  const keep=d.selected===id && !!id;
   const oldPair=d.pair;
   d.selected=id;
   const ed=edition(d);
@@ -113,12 +204,12 @@ export function selectEdition(d,id,keep=false) {
     return;
   }
   applyFields(d,Object.fromEntries(Object.entries(ed.fields).filter(([k])=>!flowKeys.includes(k))),keep);
-  selectPair(d,d.scope==='Одна ёмкость' ? null : keep && d.pairExplicit ? oldPair : ed.chosen,keep);
+  applyPair(d,d.scope==='Одна ёмкость' ? null : keep && d.pairExplicit ? oldPair : ed.chosen,keep);
 }
 
 export function newDraft(node,manual,old) {
   const d=old ? structuredClone(old) : {
-    version:0, edits:{}, fields:{}, form:{
+    version:0, edits:{}, manual:{}, fields:{}, form:{
       designation:'', description:'', width:manual.width, phone:manual.phone, website:manual.website,
       parameters:rows.map(id=>({id,label:titles[id],value:''})),
     },
@@ -126,12 +217,13 @@ export function newDraft(node,manual,old) {
   d.node=node;
   const selected=old?.explicit && node.editions.some(e=>e.id===old.selected && !e.withheld) ? old.selected : node.selected;
   if (selected !== old?.selected) d.explicit=false;
-  selectEdition(d,selected,!!old && selected === old.selected);
+  selectEdition(d,selected);
   return d;
 }
 
 export function needs(d,key) {
-  if (d.edits[group(key)] || d.edits['axis:'+key]) return false;
+  if (d.edits[group(key)]) return pending(d,group(key));
+  if (d.edits['axis:'+key]) return pending(d,key);
   return ['review','conflict'].includes(d.fields[key]?.status);
 }
 
@@ -141,7 +233,7 @@ export function blockers(d) {
   if (!ed) return ['Выберите редакцию документа'];
   if (ed.scope.length && !d.scope) return ['Уточните границу изделия'];
   if (ed.flows.length && d.pair == null && d.scope!=='Одна ёмкость') return ['Выберите подключение'];
-  const keys=['designation','description',...d.form.parameters.flatMap(p=>parts(p.id))];
+  const keys=['designation','description',...d.form.parameters.flatMap(p=>d.edits[p.id] ? [p.id] : parts(p.id))];
   const required=keys.filter(k=>needs(d,k)).map(k=>titles[k]);
   if (d.form.parameters.some(p => p.id==='dimensions') && axes.some(k=>d.edits['axis:'+k] && d.fields[k].value && !/^[1-9]\d*$/.test(d.fields[k].value))) {
     required.unshift('Введите размеры в целых миллиметрах');
@@ -150,29 +242,36 @@ export function blockers(d) {
   return required;
 }
 
-export function changeAxis(d,k,value) {
-  d.fields[k] = {...(d.fields[k] || empty()),value,status:'manual'};
-  d.edits['axis:'+k]=++d.version;
+export function changeAxis(d,k,value,explicit=false) {
+  markManual(d,k,value,explicit);
+  d.fields[k] = {...(d.fields[k] || empty()),value,status:'manual',source:null};
   setValue(d,k);
 }
 
 export function changeScope(d,label) {
+  if(d.scope===label) return;
   d.scope=label;
   const ed=edition(d);
   const perVessel=label==='Одна ёмкость';
   const fields={};
   for (const key of [...axes,'designation','description']) fields[key]=ed.fields[key];
   applyFields(d,fields,false);
-  selectPair(d,perVessel ? null : ed.chosen);
+  applyPair(d,perVessel ? null : ed.chosen,false);
   d.pairExplicit=false;
 }
 
 /** При откате источника оставляем введённые позже строки и их порядок. */
 export function restoreEdited(before,after) {
   const d=structuredClone(before);
-  d.edits={...after.edits};
   d.version=after.version;
   const isEdited = k => (after.edits[k] || 0)>before.version;
+  for(const [key,version] of Object.entries(after.edits)) {
+    if(!isEdited(key)) continue;
+    d.edits[key]=version;
+    const id=key.startsWith('axis:') ? key.slice(5) : key;
+    if(after.manual[id]) d.manual[id]=structuredClone(after.manual[id]);
+    else delete d.manual[id];
+  }
   for (const k of ['designation','description','width','phone','website']) {
     if (isEdited(k==='width'?'plateWidth':k)) d.form[k]=after.form[k];
   }
@@ -181,6 +280,9 @@ export function restoreEdited(before,after) {
     return {id:row.id,label:!prev || isEdited('label:'+row.id)? row.label : prev.label,
       value:!prev || isEdited(row.id)? row.value : prev.value};
   });
-  for (const k of axes) if(isEdited('axis:'+k)) changeAxis(d,k,after.fields[k].value);
+  for (const k of axes) if(isEdited('axis:'+k)) {
+    d.fields[k]={...(d.fields[k] || empty()),value:after.fields[k].value,status:'manual',source:null};
+    setValue(d,k);
+  }
   return d;
 }

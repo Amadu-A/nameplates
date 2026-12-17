@@ -1,6 +1,6 @@
 /** Загрузка, переключение черновиков и проверка источников в правой колонке. */
-import {axes, blockers, changeAxis, changeScope, choose, edition, needs, newDraft,
-  parts, recordForm, restoreEdited, selectEdition, selectPair, titles} from './drafts.js';
+import {axes, blockers, changeAxis, changeScope, choose, edition, group, manualReview, needs, newDraft,
+  parts, recordForm, resolveManual, restoreEdited, selectEdition, selectPair, titles} from './drafts.js';
 
 const hook = key => document.querySelector(`[data-${key}]`);
 const el = (tag,text,cls) => {
@@ -163,6 +163,14 @@ export function importer(editor) {
     }
     if(!ed.flows.length) panel.append(el('p','Пара линий не установлена. Проверьте схему и заполните вручную.','notice'));
     if(!focus) {
+      const manualKey=['designation','description',...d.form.parameters.map(row=>row.id)]
+        .flatMap(key=>d.edits[key] ? [key] : parts(key)).find(key=>manualReview(d,key));
+      if(manualKey) {
+        const card=el('div',null,'review review--check');
+        reviewManual(card,manualKey,true);
+        proof.replaceChildren(card);
+        return;
+      }
       const first=['heat_load','inlet_dn','temperatures','dimensions','designation','description','coolant'].find(key=>
         parts(key).some(k=>needs(d,k)) && (key in d.form || d.form.parameters.some(t=>t.id===key)));
       if(first) quick(first);
@@ -284,6 +292,37 @@ export function importer(editor) {
     show(session.active);
   }
 
+  function reviewManual(card,key,compact=false) {
+    const d=current();
+    const check=manualReview(d,key);
+    card.classList.add('review--check');
+    const caption=axes.includes(key) ? titles[key]+', мм' : check.label || titles[key];
+    card.append(el('strong',caption+' · изменились условия'),
+      el('p','Ранее введено вручную'),el('b',check.previous));
+    const changed=check.current.trim() && check.current!==check.previous;
+    if(changed) card.append(el('p','Сейчас в форме'),el('b',check.current));
+    if(check.proposal) {
+      card.append(el('p','Новое предложение'),el('b',[check.proposal,check.unit].filter(Boolean).join(' ')));
+    } else card.append(el('p','Однозначного предложения нет. Проверьте применимость значения.'));
+    const actions=el('div',null,'documents__actions');
+    const action=(title,decision)=>{
+      const b=button(title,()=>{
+        resolveManual(d,key,decision);
+        show(d.node.id);
+      });
+      b.dataset.resolve=decision;
+      actions.append(b);
+    };
+    action('Оставить прежнее','keep');
+    if(changed) action('Подтвердить ввод','edited');
+    if(check.proposal) action('Принять предложение','accept');
+    action('Очистить поле','clear');
+    card.append(actions);
+    if(compact && parts(key).some(k=>d.fields[k]?.options.length)) {
+      card.append(button('Сверить источник',()=>detail(group(key),axes.includes(key)?key:null)));
+    }
+  }
+
   function quick(key) {
     const d=current();
     const keys=parts(key).filter(k=>needs(d,k));
@@ -371,13 +410,14 @@ export function importer(editor) {
         button('Подача',()=>detail(key,0,idx)),button('Обратка',()=>detail(key,1,idx)),showPair);
       evidence(showPair,target);
       card.append(button('Выбрать пару',()=>{
-        d.pairExplicit=true;
         selectPair(d,idx);
         show(d.node.id);
       },'button'));
     } else {
       const keys=parts(key);
-      const k=part || keys.find(q=>needs(d,q)) || keys[0];
+      const k=part || keys.find(q=>manualReview(d,q)) || keys.find(q=>needs(d,q)) || keys[0];
+      const reviewKey=manualReview(d,key) ? key : manualReview(d,k) ? k : null;
+      if(reviewKey) reviewManual(card,reviewKey);
       if(keys.length>1) card.append(select('Компонент',keys.map(id=>[id,titles[id]]),k,val=>detail(key,val)));
       const cell=d.fields[k];
       const opts=cell?.options || [];
@@ -387,14 +427,14 @@ export function importer(editor) {
         if(opts.length>1) card.append(select('Вариант значения',opts.map((v,i)=>[i,
           `${v.value || 'Уточнить'} ${v.unit} · ${docFor(v.doc).role} · ${v.raw}${v.status==='context'?' · для сверки':''}`]),idx,val=>detail(key,k,+val)));
         evidence(card,s);
-        if(s.status!=='context' && !d.edits[key] && !d.edits['axis:'+k] && key!=='pipe') {
+        if(!reviewKey && s.status!=='context' && !d.edits[key] && !d.edits['axis:'+k] && key!=='pipe') {
           card.append(button(s.value===cell.value ? 'Подтвердить':'Выбрать '+s.value,()=>{
             choose(d,k,s);
             show(d.node.id);
           },'button'));
         } else card.append(el('small',s.status==='context'?'Для сопоставления. При необходимости введите проверенное значение вручную.':'Исходное наблюдение сохранено.'));
-      } else card.append(el('p','Прямой подписи нет. Заполните вручную.'));
-      if(cell?.status==='review' && !cell.source && !d.edits[key])
+      } else if(!reviewKey) card.append(el('p','Прямой подписи нет. Заполните вручную.'));
+      if(!reviewKey && cell?.status==='review' && !cell.source && !d.edits[key])
         card.append(button('Проверено · оставить пустым',()=>{
           cell.status='skipped';
           show(session.active);
@@ -418,7 +458,7 @@ export function importer(editor) {
     for(const [key,input,target] of nodes) {
       const ks=parts(key);
       const pending=ks.some(k=>needs(d,k));
-      if(ks.some(k=>d.fields[k]?.options.length)) {
+      if(pending || ks.some(k=>d.fields[k]?.options.length)) {
         const b=button(pending?'Проверить':'Источник',()=>detail(key),'button button--plain source'+(pending?' source--check':''));
         b.dataset.source=key;
         b.setAttribute('aria-label',(pending?'Проверить · ':'Источник · ')+titles[key]);
@@ -456,7 +496,10 @@ export function importer(editor) {
     if(field) {
       const id=field.closest('[data-parameter-id]')?.dataset.parameterId || field.id;
       const source=hook('form').querySelector(`[data-source="${CSS.escape(id)}"]`);
-      if(!('paramLabel' in field.dataset)) field.classList.remove('needs-check');
+      if(!('paramLabel' in field.dataset)) {
+        const keys=field.dataset.axis ? [field.dataset.axis] : parts(id);
+        field.classList.toggle('needs-check',keys.some(k=>needs(d,k)));
+      }
       if(source && !parts(id).some(k=>needs(d,k))) {
         source.textContent='Источник';
         source.classList.remove('source--check');

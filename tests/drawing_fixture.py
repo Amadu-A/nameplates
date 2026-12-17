@@ -7,7 +7,7 @@ import pymupdf as pdf
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def sketch(reverse=False, colors=False, labels=True, flip=False, rotation=False):
+def sketch(reverse=False, colors=False, labels=True, flip=False, rotation=False, vessels=False):
     """Рисует две линии в системе листа с разрывом, именным штампом и парой треугольников."""
     doc = pdf.open()
     p = doc.new_page(width=842 if rotation else 1191, height=1191 if rotation else 842)
@@ -29,7 +29,11 @@ def sketch(reverse=False, colors=False, labels=True, flip=False, rotation=False)
         )
 
     text(408, 60, "Принципиальная схема")
-    text(851, 754, "Нео-Терм АТП/КУ.77.9.А-5555")
+    if vessels:
+        text(851, 754, "Нео-Терм АТП/ГВС.77.9.А-5555")
+        text(235, 110, "Управление ВАП")
+    else:
+        text(851, 754, "Нео-Терм АТП/КУ.77.9.А-5555")
     text(851, 736, "АБ00-7654.21.9-ТМ")
     text(851, 792, "Принципиальная схема")
     text(1090, 742, "Лист")

@@ -49,7 +49,7 @@ test('input change invalidates the document and rejects late responses', () => {
   assert.equal(state.accept(state.revision, {svg:'current'}), true);
 });
 
-import {newDraft, recordForm, restoreEdited, choose, selectPair, combined, changeAxis, blockers, changeScope} from '../static/js/drafts.js';
+import {newDraft, recordForm, restoreEdited, choose, selectPair, combined, changeAxis, blockers, changeScope, manualReview, resolveManual, selectEdition, titles} from '../static/js/drafts.js';
 
 function exampleNode() {
   const fact = (value,field='temperature') => {
@@ -126,4 +126,208 @@ test('Ручной размер переживает смену редакции
   assert.equal(updated.fields.length.value,'2710');
   assert.equal(updated.fields.length.options[0].doc,'other');
   assert.equal(updated.fields.length.source,null);
+});
+
+function contextNode() {
+  const node=exampleNode();
+  const ed=node.editions[0];
+  ed.scope=['Группа ВАП','Одна ёмкость'];
+  for(const [i,flow] of ed.flows.entries()) {
+    flow.label='Пара '+i;
+    const dn=flow.fields.inlet_dn;
+    dn.value=dn.source.value=i?'65':'80';
+    for(const f of Object.values(flow.fields)) f.status='auto';
+  }
+  for(const f of Object.values(ed.fields)) if(f.source) f.status='auto';
+  return node;
+}
+function ready(scope='Группа ВАП') {
+  const d=newDraft(contextNode(),manual);
+  changeScope(d,scope);
+  assert.deepEqual(blockers(d),[]);
+  return d;
+}
+const row=(form,key)=>form.parameters.find(p=>p.id===key);
+const entered=(d,key)=>row(d.form,key).value;
+function typeValue(d,key,value) {
+  const form=structuredClone(d.form);
+  row(form,key).value=value;
+  recordForm(d,form);
+}
+function blockedBy(d,key,value,proposal) {
+  assert.equal(entered(d,key),value);
+  assert.deepEqual(blockers(d),[titles[key]]);
+  assert.equal(manualReview(d,key).previous,value);
+  assert.equal(manualReview(d,key).proposal,proposal);
+}
+
+test('Группа ВАП → одна ёмкость. Нельзя считать групповую нагрузку проверенной',()=>{
+  const d=ready();
+  typeValue(d,'heat_load','0,731');
+  changeScope(d,'Одна ёмкость');
+  blockedBy(d,'heat_load','0,731','');
+  assert.equal(entered(d,'temperatures'),'');
+  assert.equal(entered(d,'inlet_dn'),'');
+  resolveManual(d,'heat_load','accept');
+  blockedBy(d,'heat_load','0,731','');
+  typeValue(d,'heat_load','0,730');
+  assert.equal(manualReview(d,'heat_load').previous,'0,731');
+  assert.equal(entered(d,'heat_load'),'0,730');
+  assert.deepEqual(blockers(d),[titles.heat_load]);
+  resolveManual(d,'heat_load','keep');
+  assert.equal(entered(d,'heat_load'),'0,731');
+  assert.deepEqual(blockers(d),[]);
+});
+
+test('Одна ёмкость → группа ВАП. Новое предложение можно принять, прежнее очистить',()=>{
+  const d=ready('Одна ёмкость');
+  typeValue(d,'heat_load','0,88');
+  typeValue(d,'inlet_dn','40');
+  changeScope(d,'Группа ВАП');
+  assert.deepEqual(blockers(d),[titles.heat_load,titles.inlet_dn]);
+  resolveManual(d,'heat_load','accept');
+  assert.equal(entered(d,'heat_load'),'3,42');
+  blockedBy(d,'inlet_dn','40','80');
+  resolveManual(d,'inlet_dn','clear');
+  assert.equal(entered(d,'inlet_dn'),'');
+  assert.deepEqual(blockers(d),[]);
+  selectPair(d,1);
+  assert.equal(entered(d,'heat_load'),'1,2');
+});
+
+for(const [key,value,proposal] of [
+  ['heat_load','9,23','1,2'],['temperatures','90/55','78/50'],['inlet_dn','100','65'],
+]) {
+  test('Смена подключения требует сверить ручное поле '+key,()=>{
+    const d=ready();
+    typeValue(d,key,value);
+    assert.deepEqual(blockers(d),[]);
+    selectPair(d,1);
+    blockedBy(d,key,value,proposal);
+    if(key!=='temperatures') assert.equal(entered(d,'temperatures'),'78/50');
+    resolveManual(d,key,'accept');
+    assert.equal(entered(d,key),proposal);
+    assert.deepEqual(blockers(d),[]);
+    selectPair(d,0);
+    assert.deepEqual(blockers(d),[]);
+  });
+}
+
+test('Ручные габариты зависят от границы, выбор пары на них не влияет',()=>{
+  const d=ready();
+  typeValue(d,'dimensions','2400 × 900 × 1600');
+  selectPair(d,1);
+  assert.deepEqual(blockers(d),[]);
+  changeScope(d,'Одна ёмкость');
+  blockedBy(d,'dimensions','2400 × 900 × 1600','');
+  resolveManual(d,'dimensions','keep');
+  assert.deepEqual(blockers(d),[]);
+  assert.equal(entered(d,'dimensions'),'2400 × 900 × 1600');
+});
+
+test('Ручная ось, новая редакция и её предложение проверяются отдельно от ширины шильда',()=>{
+  const node=contextNode();
+  const ed=structuredClone(node.editions[0]);
+  ed.id='changed';
+  ed.fields.width.value=ed.fields.width.source.value='1200';
+  ed.fields.height={value:'1500',source:{doc:'changed',value:'1500'},options:[],status:'auto'};
+  node.editions.push(ed);
+  const d=newDraft(node,manual);
+  changeScope(d,'Группа ВАП');
+  changeAxis(d,'width','880');
+  assert.equal(entered(d,'dimensions'),'');
+  changeScope(d,'Одна ёмкость');
+  assert.deepEqual(blockers(d),[titles.width]);
+  resolveManual(d,'width','keep');
+  selectEdition(d,'changed');
+  changeScope(d,'Одна ёмкость');
+  assert.deepEqual(blockers(d),[titles.width]);
+  assert.equal(entered(d,'dimensions'),'2600 × 880 × 1500');
+  assert.equal(manualReview(d,'width').proposal,'1200');
+  resolveManual(d,'width','accept');
+  assert.equal(entered(d,'dimensions'),'2600 × 1200 × 1500');
+  assert.equal(d.form.width,224);
+  assert.deepEqual(blockers(d),[]);
+});
+
+test('Тот же источник сохраняет решение, изменение применимого доказательства отзывает его',()=>{
+  const d=ready();
+  typeValue(d,'heat_load','2,34');
+  typeValue(d,'inlet_dn','85');
+  const same=contextNode();
+  same.editions[0].fields.heat_load.options.push({status:'context',doc:'extra'});
+  const next=newDraft(same,manual,d);
+  assert.deepEqual(next.form,d.form);
+  assert.deepEqual(blockers(next),[]);
+  const changed=contextNode();
+  changed.editions[0].flows[0].fields.heat_load.source.doc='changed';
+  const review=newDraft(changed,manual,next);
+  blockedBy(review,'heat_load','2,34','3,42');
+  const repeat=newDraft(changed,manual,review);
+  blockedBy(repeat,'heat_load','2,34','3,42');
+  resolveManual(repeat,'heat_load','keep');
+  assert.deepEqual(blockers(newDraft(changed,manual,repeat)),[]);
+});
+
+test('Повторная обработка сохраняет выбранную пару, открытый вопрос и последующее решение',()=>{
+  const d=ready();
+  typeValue(d,'heat_load','2,34');
+  selectPair(d,1);
+  const repeat=newDraft(contextNode(),manual,d);
+  blockedBy(repeat,'heat_load','2,34','1,2');
+  assert.equal(entered(repeat,'temperatures'),'78/50');
+  resolveManual(repeat,'heat_load','keep');
+  selectPair(repeat,1);
+  const checked=newDraft(contextNode(),manual,repeat);
+  assert.deepEqual(blockers(checked),[]);
+  assert.equal(entered(checked,'heat_load'),'2,34');
+  assert.equal(entered(checked,'temperatures'),'78/50');
+});
+
+test('Откат импорта сохраняет последующий ввод и требует проверки в восстановленной редакции',()=>{
+  const d=ready();
+  typeValue(d,'heat_load','9,7');
+  const other=contextNode();
+  other.selected=other.editions[0].id='changed';
+  other.editions[0].flows[0].fields.heat_load.source.doc='changed';
+  const next=newDraft(other,manual,d);
+  changeScope(next,'Группа ВАП');
+  blockedBy(next,'heat_load','9,7','3,42');
+  const restored=restoreEdited(d,next);
+  assert.equal(entered(restored,'heat_load'),'9,7');
+  assert.deepEqual(blockers(restored),[]);
+  typeValue(next,'heat_load','8,7');
+  resolveManual(next,'heat_load','edited');
+  assert.deepEqual(blockers(next),[]);
+  const back=restoreEdited(d,next);
+  blockedBy(back,'heat_load','8,7','3,42');
+  resolveManual(back,'heat_load','clear');
+  assert.equal(entered(back,'heat_load'),'');
+  assert.deepEqual(blockers(back),[]);
+});
+
+test('Подписи, порядок, контакты, произвольные строки и ширина сохраняются при смене контекста',()=>{
+  const d=ready();
+  const form=structuredClone(d.form);
+  form.phone='61';
+  form.website='другой.рф';
+  form.width=237;
+  row(form,'heat_load').label='Нагрузка, Гкал/ч';
+  row(form,'heat_load').value='2,3';
+  row(form,'order').value='Проверка';
+  form.parameters.reverse();
+  form.parameters.push({id:'extra',label:'Новый',value:'11'});
+  const labels=form.parameters.map(r=>[r.id,r.label]);
+  recordForm(d,form);
+  selectPair(d,1);
+  blockedBy(d,'heat_load','2,3','1,2');
+  resolveManual(d,'heat_load','accept');
+  changeScope(d,'Одна ёмкость');
+  assert.deepEqual(blockers(d),[]);
+  assert.equal(d.form.phone,'61');
+  assert.equal(d.form.website,'другой.рф');
+  assert.equal(d.form.width,237);
+  assert.equal(entered(d,'order'),'Проверка');
+  assert.equal(entered(d,'extra'),'11');
+  assert.deepEqual(d.form.parameters.map(r=>[r.id,r.label]),labels);
 });

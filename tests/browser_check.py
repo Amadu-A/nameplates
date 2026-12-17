@@ -282,6 +282,76 @@ def check_import(browser, url, errors):
     page.close()
 
 
+def check_context(browser, url, errors):
+    """Проверяет блокировку четырёх действий на реальной форме при смене границы ВАП."""
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url)
+    locate = page.locator
+    scope = locate('select[aria-label="Граница изделия"]')
+    load = locate("[data-parameter-id=heat_load] [data-param-value]")
+    proof = locate("[data-proof]")
+
+    def exports(enabled):
+        """Дожидается расчёта, исключая кратковременную блокировку во время обновления."""
+        expect(locate("[data-preview]")).to_be_visible()
+        expect(locate("[data-status]")).to_contain_text("Черновик")
+        for key in ("download", "pdf", "dxf", "print"):
+            control = expect(locate(f"[data-{key}]"))
+            if enabled:
+                control.to_be_enabled()
+            else:
+                control.to_be_disabled()
+
+    def confirm_titles(pending="heat_load"):
+        """Отделяет блокировку ручной величины от сверки заголовка изделия."""
+        for key in ("designation", "description"):
+            locate(f"[data-source={key}]").click()
+            proof.get_by_role("button", name="Подтвердить", exact=True).click()
+        expect(locate(".source--check")).to_have_count(1)
+        expect(locate(f'[data-source="{pending}"]')).to_have_text("Проверить")
+
+    expect(locate("[data-upload]")).to_be_enabled()
+    locate("[data-files]").set_input_files(
+        {"name": "группа.pdf", "mimeType": "application/pdf", "buffer": sketch(vessels=True)}
+    )
+    expect(scope).to_be_visible(timeout=60000)
+    scope.select_option(label="Группа ВАП")
+    load.fill("0,731")
+    scope.select_option(label="Одна ёмкость")
+    confirm_titles()
+    expect(load).to_have_value("0,731")
+    exports(False)
+    locate("[data-source=heat_load]").click()
+    expect(proof).to_contain_text("0,731")
+    expect(proof.locator("[data-resolve=accept]")).to_have_count(0)
+    proof.locator("[data-resolve=keep]").click()
+    expect(load).to_have_value("0,731")
+    exports(True)
+    load.fill("0,48")
+    scope.select_option(label="Группа ВАП")
+    locate("[data-parameter-id=inlet_dn] [data-param-value]").fill("65")
+    confirm_titles()
+    expect(proof).to_contain_text("0,48")
+    expect(proof).to_contain_text("8,926 МВт")
+    exports(False)
+    load.fill("0,49")
+    expect(proof).to_contain_text("0,48")
+    expect(proof).to_contain_text("0,49")
+    exports(False)
+    proof.locator("[data-resolve=accept]").click()
+    expect(load).to_have_value("8,926")
+    exports(True)
+    scope.select_option(label="Одна ёмкость")
+    confirm_titles("inlet_dn")
+    exports(False)
+    proof.locator("[data-resolve=clear]").click()
+    expect(locate("[data-parameter-id=inlet_dn] [data-param-value]")).to_have_value("")
+    exports(True)
+    locate("[data-reset]").click()
+    page.close()
+
+
 def check(url, channel):
     """Проверяет обычный HTTP и сохранённый SVG с сетевыми запросами под запретом."""
     ARTIFACTS.mkdir(exist_ok=True)
@@ -291,6 +361,7 @@ def check(url, channel):
         check_template_retry(browser, url, errors)
         check_editor(browser, url, errors)
         check_import(browser, url, errors)
+        check_context(browser, url, errors)
         standalone = browser.new_page(viewport={"width": 1000, "height": 800})
         standalone.route("http://**/*", lambda route: route.abort())
         standalone.route("https://**/*", lambda route: route.abort())
