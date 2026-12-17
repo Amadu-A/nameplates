@@ -12,6 +12,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import ezdxf
+from drawing_fixture import sketch
 from playwright.sync_api import Error, expect, sync_playwright
 from pypdf import PdfReader
 
@@ -135,8 +136,8 @@ def check_editor(browser, url, errors):
         expect(rows.nth(index).locator("[data-param-label]")).to_have_value(label)
         expect(rows.nth(index).locator("[data-param-value]")).to_have_value(value)
     expect(rows.nth(10).locator("[data-param-value]")).to_have_attribute("readonly", "")
-    assert page.locator("input[type=file]").count() == 0
-    expect(page.locator("[data-upload]")).to_be_disabled()
+    assert page.locator("input[type=file][multiple]").count() == 1
+    expect(page.locator("[data-upload]")).to_be_enabled()
     assert "NEO-" not in page.locator("body").inner_text()
     page.screenshot(path=ARTIFACTS / "editor.png", full_page=True)
     page.locator("[data-zoom]").click()
@@ -222,6 +223,65 @@ def check_editor(browser, url, errors):
     page.close()
 
 
+def check_import(browser, url, errors):
+    """Проверяет автоматическое открытие узла, возврат к форме и настоящий drop по HTTP."""
+    page = browser.new_page(viewport={"width": 1050, "height": 680})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url)
+    expect(page.locator("[data-upload]")).to_be_enabled()
+    page.locator("#website").fill("manual.local")
+    page.locator("[data-add]").click()
+    ids = page.locator("[data-parameter-id]").evaluate_all(
+        "rows=>rows.map(x=>x.dataset.parameterId)"
+    )
+    data = sketch(reverse=True, rotation=True)
+    file = {"name": "модуль.pdf", "mimeType": "application/pdf", "buffer": data}
+    with page.expect_file_chooser() as picker:
+        page.locator("[data-upload]").click()
+    picker.value.set_files(file)
+    expect(page.locator("#designation")).to_have_value("Нео-Терм АТП/КУ.77.9.А-5555", timeout=60000)
+    expect(page.locator("[data-status]")).to_contain_text("Черновик")
+    expect(page.locator("[data-preview]")).to_be_visible()
+    expect(page.locator("[data-download]")).to_be_disabled()
+    expect(page.locator("[data-parameter-id=heat_load] [data-param-value]")).to_have_value("8,926")
+    expect(page.locator("[data-parameter-id=heat_load] [data-param-label]")).to_have_value(
+        "Тепловая нагрузка, МВт"
+    )
+    page.locator("[data-source=temperatures]").click()
+    expect(page.locator("[data-proof] img")).to_be_visible(timeout=30000)
+    page.locator("[data-manual]").click()
+    expect(page.locator("#website")).to_have_value("manual.local")
+    assert (
+        page.locator("[data-parameter-id]").evaluate_all("rows=>rows.map(x=>x.dataset.parameterId)")
+        == ids
+    )
+    page.locator("[data-reset]").click()
+    from base64 import b64encode
+
+    ok = page.evaluate(
+        """value=>{
+      const transfer=new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob(value),c=>c.charCodeAt(0))],'узел.pdf'));
+      return !document.querySelector('[data-drop]').dispatchEvent(new DragEvent('drop',
+        {bubbles:true,cancelable:true,dataTransfer:transfer}));
+    }""",
+        b64encode(data).decode(),
+    )
+    assert ok
+    expect(page.locator("[data-back]")).to_be_visible(timeout=60000)
+    page.locator("[data-undo]").click()
+    expect(page.locator("[data-upload]")).to_be_enabled()
+    # У первого комплекта нет карточек. При добавлении РД единственный узел должен открыться.
+    page.locator("[data-files]").set_input_files(
+        {"name": "нечитаемый.pdf", "mimeType": "application/pdf", "buffer": b"broken"}
+    )
+    expect(page.locator("[data-project]")).to_contain_text("не найдена", timeout=60000)
+    page.locator("[data-files]").set_input_files(file)
+    expect(page.locator("#designation")).to_have_value("Нео-Терм АТП/КУ.77.9.А-5555", timeout=60000)
+    expect(page.locator("[data-project]")).to_contain_text("Пропущено документов")
+    page.close()
+
+
 def check(url, channel):
     """Проверяет обычный HTTP и сохранённый SVG с сетевыми запросами под запретом."""
     ARTIFACTS.mkdir(exist_ok=True)
@@ -230,6 +290,7 @@ def check(url, channel):
         errors = []
         check_template_retry(browser, url, errors)
         check_editor(browser, url, errors)
+        check_import(browser, url, errors)
         standalone = browser.new_page(viewport={"width": 1000, "height": 800})
         standalone.route("http://**/*", lambda route: route.abort())
         standalone.route("https://**/*", lambda route: route.abort())

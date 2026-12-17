@@ -1,6 +1,6 @@
 /* Предпросмотр остаётся доступным при прокрутке характеристик. */
 .editor { display:grid; grid-template-columns:minmax(350px, .87fr) minmax(0, 1.13fr); gap:10px; align-items:start; }
-.editor__result { position:sticky; top:10px; }
+.editor__result { position:sticky; top:10px; max-height:calc(100dvh - 20px); overflow:auto; scrollbar-width:thin; }
 .editor__heading { display:flex; justify-content:space-between; align-items:center; gap:8px; }
 .editor__dimensions { color:var(--muted); font-size:.85rem; margin:2px 0 8px; }
 .editor__stage { display:grid; place-items:center; background:#f3f7f8; border:1px solid var(--border); border-radius:5px; padding:10px; }
@@ -11,7 +11,7 @@
 .editor__status[data-tone="error"], .editor__issues { color:#9a3426; }
 .editor__status[data-tone="warning"], .editor__warnings { color:#855500; }
 .editor__export { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
-.editor__details, .editor__upload { border-top:1px solid var(--border); margin-top:10px; padding-top:8px; }
+.editor__details, .documents { border-top:1px solid var(--border); margin-top:10px; padding-top:8px; }
 .editor__details summary { cursor:pointer; font-weight:600; }
 .editor__summary { display:grid; grid-template-columns:1fr auto; gap:4px 8px; margin:6px 0 0; color:var(--muted); font-size:.82rem; }
 .editor__summary dd { margin:0; text-align:right; }
@@ -21,12 +21,11 @@
 .editor__table th { font-weight:400; text-align:left; color:var(--muted); }
 .editor__table td { text-align:right; font-variant-numeric:tabular-nums; }
 .editor__issues, .editor__warnings { margin:6px 0; padding-left:19px; overflow-wrap:anywhere; }
-.editor__upload { display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px; color:var(--muted); }
 .zoom { width:min(1100px,95vw); max-width:none; max-height:94vh; border:1px solid var(--border); border-radius:var(--radius); color:var(--ink); }
 .zoom::backdrop { background:#112e3590; }
 .zoom img { display:block; width:100%; height:auto; }
 @media(max-width:720px) {
   .page__content { padding:8px; }
   .editor { grid-template-columns:minmax(0,1fr); }
-  .editor__result { position:static; }
+  .editor__result { position:static; max-height:none; overflow:visible; }
 }

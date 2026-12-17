@@ -1,0 +1,43 @@
+{
+  "version": "1",
+  "rules": [
+    {
+      "od": 133,
+      "wall": 4,
+      "dn": 125,
+      "source": "D37",
+      "type": "confirmed"
+    },
+    {
+      "od": 273,
+      "wall": 6,
+      "dn": 250,
+      "source": "D37",
+      "type": "confirmed"
+    },
+    {
+      "od": 57,
+      "wall": null,
+      "dn": 50,
+      "source": "D38",
+      "standards": [
+        "10704",
+        "8732",
+        "8734"
+      ],
+      "type": "reference"
+    },
+    {
+      "od": 89,
+      "wall": null,
+      "dn": 80,
+      "source": "D38",
+      "standards": [
+        "10704",
+        "8732",
+        "8734"
+      ],
+      "type": "reference"
+    }
+  ]
+}

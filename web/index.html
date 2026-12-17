@@ -12,7 +12,7 @@
 </head>
 <body class="page">
   <main class="page__content">
-    <header class="page__header"><h1>Студия шильдов НЕОТЕРМ</h1></header>
+    <header class="page__header"><h1>Студия шильдов НЕОТЕРМ</h1><a class="documents-link" href="#documents">Документы ↓</a></header>
     <div class="editor">
       <form class="plate-form panel" data-form novalidate>
         <h2>Данные изделия</h2>
@@ -64,10 +64,27 @@
           <button class="button button--plain" type="button" data-report-download disabled>Скачать расчёт JSON</button>
         </details>
         <dl class="editor__summary" data-summary hidden></dl>
-        <div class="editor__upload">
-          <button class="button button--plain" type="button" data-upload aria-describedby="upload-hint" disabled>Загрузить файл</button>
-          <small id="upload-hint">Автоматическое заполнение из документов пока недоступно.</small>
-        </div>
+        <section class="documents" id="documents" tabindex="-1" aria-labelledby="docs-title">
+          <div class="editor__heading">
+            <h2 id="docs-title">Документы изделия</h2>
+            <button type="button" class="button button--plain" data-more hidden>＋ Добавить файлы</button>
+          </div>
+          <input type="file" hidden data-files accept=".pdf,.doc,.docx" multiple>
+          <div class="drop-area" data-drop>
+            <svg width="35" height="35" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 20v8h24v-8M16 21V4m-8 8 8-8 8 8"/>
+            </svg>
+            <div><strong>Перетащите ПД / РД сюда</strong><p>Один файл или комплект · PDF, DOC, DOCX</p></div>
+            <button type="button" class="button" data-upload disabled>Выбрать файлы</button>
+          </div>
+          <div data-transfer role="status"></div>
+          <div data-project></div>
+          <div data-proof></div>
+          <div class="documents__actions" data-back hidden>
+            <button type="button" class="button button--plain" data-manual>Вернуться к ручному шильду</button>
+            <button type="button" class="button button--plain" data-undo>Отменить заполнение</button>
+          </div>
+        </section>
       </section>
     </div>
   </main>

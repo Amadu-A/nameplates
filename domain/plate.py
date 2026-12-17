@@ -88,7 +88,9 @@ class Plate:
         )
 
     @classmethod
-    def build(cls, width, designation, description, parameters, phone, website) -> "Plate":
+    def build(
+        cls, width, designation, description, parameters, phone, website, *, draft=False
+    ) -> "Plate":
         """Нормализует явную модель, проверяет идентификаторы и пустое клеймо."""
         try:
             numeric_width = float(width)
@@ -103,7 +105,7 @@ class Plate:
         designation, description, phone, website = map(
             clean, (designation, description, phone, website)
         )
-        if not designation or not description:
+        if not draft and (not designation or not description):
             raise InvalidPlate("Заполните изделие и описание.")
         if len(parameters) > MAX_PARAMETERS:
             raise InvalidPlate(f"Допускается не более {MAX_PARAMETERS} параметров в одном запросе.")

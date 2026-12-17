@@ -2,6 +2,7 @@
 import {request, RequestError} from './api.js';
 import {PlateDocument} from './document.js';
 import {showCalculation, showSummary, formatNumber} from './report.js';
+import {importer} from './importer.js';
 import {DraftState} from './state.js';
 
 const find = hook => document.querySelector(`[data-${hook}]`);
@@ -12,6 +13,11 @@ const state = new DraftState();
 let template, limits, timer, calculation, action;
 let loading = false;
 let nextRow = 0;
+const drafts = importer({
+  read: command,
+  show(data) { fillForm(data); drafts.decorate(); update(); },
+  copy(data) { save(new Blob([JSON.stringify(data,null,2)], {type:'application/json'}), 'DRAFT_manual.json'); },
+});
 
 function setStatus(message, tone = '') {
   const status = find('status');
@@ -26,7 +32,8 @@ function controls() {
   find('refresh').disabled = !ready || Boolean(calculation);
   find('retry').hidden = ready || loading;
   for (const hook of ['download', 'pdf', 'dxf', 'print', 'zoom']) {
-    find(hook).disabled = busy || !state.result?.svg;
+    find(hook).disabled = busy || !state.result?.svg ||
+      (hook !== 'zoom' && drafts.blocked().length > 0);
   }
   find('report-download').disabled = busy || !state.result?.report;
   const rows = [...find('parameters').children];
@@ -179,14 +186,14 @@ async function update() {
       setStatus('Введите ширину больше нуля.', 'error');
       return;
     }
-    if (!payload.designation.trim() || !payload.description.trim() ||
+    if ((!drafts.current() && (!payload.designation.trim() || !payload.description.trim())) ||
         payload.parameters.some(row => !row.label.trim())) {
       invalidate();
       setStatus('Заполните обозначение, описание и названия характеристик.', 'error');
       return;
     }
     setStatus('Выполняется расчёт…');
-    const result = await request('/api/layout', payload, fetch, controller.signal);
+    const result = await request(drafts.current() ? '/api/draft/layout' : '/api/layout', payload, fetch, controller.signal);
     if (!state.current(revision)) return;
     if (result.svg) {
       preview.src = output.replace(new Blob([result.svg], {type: 'image/svg+xml'}));
@@ -203,6 +210,8 @@ async function update() {
     if (!result.report.valid) {
       find('details').open = true;
       setStatus('Макет не помещается. Проверьте размеры и данные.', 'error');
+    } else if (drafts.current()) {
+      setStatus(drafts.summary() + (result.report.requires_approval ? ' · проверьте заменённые символы' : ''), 'warning');
     } else if (result.report.requires_approval) {
       find('details').open = true;
       setStatus('Макет готов. Проверьте заменённые символы.', 'warning');
@@ -235,7 +244,8 @@ function save(blob, name) {
 
 async function useDocument(format) {
   const result = state.result;
-  if (action || calculation || !result?.svg) return;
+  if (action || calculation || !result?.svg || drafts.blocked().length) return;
+  if (format==='print' && drafts.current() && !window.confirm('Печать проверочного черновика. Продолжить?')) return;
   const controller = new AbortController();
   action = controller;
   controls();
@@ -249,7 +259,7 @@ async function useDocument(format) {
       if (!blob.size) throw new Error('Пустой файл');
       if (state.current(result.revision)) {
         save(blob, `${result.filename}.${format}`);
-        if (!result.report.requires_approval) setStatus('✓ Макет готов', 'ready');
+        if (!drafts.current() && !result.report.requires_approval) setStatus('✓ Макет готов', 'ready');
       }
     }
   } catch (error) {
@@ -288,6 +298,7 @@ async function initialize() {
     fillForm(data, data.limits);
     limits = data.limits;
     template = data;
+    drafts.enable();
     controls();
     await update();
   } catch (error) {
@@ -309,11 +320,13 @@ form.addEventListener('input', event => {
     event.target.closest('[data-parameter-id]').querySelector('[data-param-value]')
       .setAttribute('aria-label', `Значение: ${event.target.value}`);
   }
+  drafts.edit(event);
   schedule();
 });
 find('retry').addEventListener('click', initialize);
 find('reset').addEventListener('click', () => {
   if (!template) return;
+  drafts.reset();
   fillForm(template);
   update();
   find('reset').focus();
@@ -324,6 +337,7 @@ find('add').addEventListener('click', () => {
   const row = parameterRow({id: `custom-${number}`, label: 'Новая характеристика', value: ''}, limits.text, number);
   find('parameters').append(row);
   row.querySelector('[data-param-label]').select();
+  drafts.edit();
   schedule();
 });
 find('parameters').addEventListener('click', event => {
@@ -338,6 +352,7 @@ find('parameters').addEventListener('click', event => {
     row.remove();
     ((next || previous)?.querySelector('[data-param-label]') || find('add')).focus();
   }
+  drafts.edit();
   schedule();
 });
 for (const [hook, format] of [['download', 'svg'], ['pdf', 'pdf'], ['dxf', 'dxf'], ['print', 'print']]) {

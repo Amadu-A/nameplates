@@ -4,3 +4,5 @@
 @import url('./blocks/editor.css');
 @import url('./blocks/form.css');
 @import url('./print.css');
+
+@import url("./blocks/documents.css");

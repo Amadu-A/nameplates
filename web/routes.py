@@ -33,7 +33,7 @@ class GenerateRequest(BaseModel):
     phone: str | None = None
     website: str | None = None
 
-    def plate(self, labels) -> Plate:
+    def plate(self, labels, *, draft=False) -> Plate:
         """Переводит транспортный контракт в общую модель domain."""
         if self.values is not None:
             if any(
@@ -57,6 +57,7 @@ class GenerateRequest(BaseModel):
             [Parameter(p.id, p.label, p.value) for p in self.parameters],
             self.phone or "",
             self.website or "",
+            draft=draft,
         )
 
 
@@ -111,14 +112,24 @@ def make_router(service: GeneratePlate, root: Path, catalog: list) -> APIRouter:
             "limits": {"text": MAX_TEXT, "parameters": MAX_PARAMETERS},
         }
 
-    def prepare(command):
+    def prepare(command, *, draft=False):
         """Применяет один и тот же путь проверки для каждого endpoint."""
         try:
-            plate = command.plate(labels)
+            plate = command.plate(labels, draft=draft)
             layout = service.prepare(plate)
             return plate, layout, service.report(layout)
         except InvalidPlate as error:
             raise HTTPException(422, str(error)) from error
+
+    @router.post("/api/draft/layout")
+    def draft_layout(command: GenerateRequest) -> dict:
+        """Позволяет пустые строки заголовка только в режиме просмотра черновика."""
+        plate, layout, report = prepare(command, draft=True)
+        return {
+            "filename": "DRAFT_" + filename(plate, layout.geometry),
+            "report": report,
+            "svg": service.renderer.export(layout) if not layout.errors else None,
+        }
 
     @router.post("/api/layout")
     def calculate(command: GenerateRequest) -> dict:

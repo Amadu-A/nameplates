@@ -14,5 +14,5 @@ export async function request(path, payload, fetcher = fetch, signal) {
     failure.report = error.detail?.report;
     throw failure;
   }
-  return !payload || path === '/api/layout' ? response.json() : response.blob();
+  return !payload || path.endsWith('/layout') ? response.json() : response.blob();
 }
