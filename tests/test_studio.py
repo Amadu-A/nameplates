@@ -43,7 +43,10 @@ def test_exact_rules(od, t, dn):
     got = diameters(origin(), 1, flow, DN)
     assert got["value"] == dn
     if dn:
-        assert got["status"] == "review" and got["source"]["method"] == "справочник"
+        assert (
+            got["status"] == ("auto" if od == 159 else "review")
+            and got["source"]["method"] == "справочник"
+        )
 
 
 def test_named_supply():

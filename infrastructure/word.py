@@ -69,6 +69,17 @@ def paragraphs(path):
     ]
 
 
+def table_rows(path):
+    """Извлекает реальные границы строк и ячеек после проверки размеров архива."""
+    with zipfile.ZipFile(path) as archive:
+        data = fromstring(archive.read("word/document.xml"), forbid_dtd=True)
+    for table in data.iterfind(".//{*}tbl"):
+        yield [
+            ["".join(t.text or "" for t in c.iterfind(".//{*}t")) for c in r.iterfind("./{*}tc")]
+            for r in table.iterfind("./{*}tr")
+        ]
+
+
 def read_word(path):
     """Сохраняет абзацы с контекстом, не назначая значения всем изделиям."""
     kind, parts = paragraphs(path)

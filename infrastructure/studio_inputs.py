@@ -21,9 +21,12 @@ from application.documentation import metadata
 from core.settings import ROOT
 from domain.documentation import DocumentError, classify, extract
 from infrastructure.import_jobs import read, write
+from infrastructure.studio_geometry import read_stamp, regions
 
 ASSETS = ROOT / "assets/studio"
+PILOT = read(ASSETS / "pilot.json")
 PROFILE = read(ASSETS / "profile.json")
+PROFILE["layers"] = PILOT["layers"]
 MAX_PAGES = 250
 MiB = 1024**2
 
@@ -288,14 +291,19 @@ def cad(source, out):
         source = path
     try:
         drawing = ezdxf.readfile(source)
-    except ValueError as exc:
+    except (ValueError, ezdxf.DXFError) as exc:
         # LibreDWG иногда создаёт пустой дубликат ENDBLK с недопустимым нулевым handle.
-        if source.name != "drawing.dxf" or "Invalid handle 0" not in str(exc):
-            raise
+        if source.name != "drawing.dxf":
+            raise DocumentError("Нарушена структура DXF. Приложите контрольный PDF.") from exc
         from ezdxf import recover
 
         data = re.sub(rb"(?m)^(ENDBLK\r?\n) *5\r?\n0\r?\n", rb"\1", source.read_bytes())
-        drawing, report = recover.read(io.BytesIO(data))
+        try:
+            drawing, report = recover.read(io.BytesIO(data))
+        except (ValueError, ezdxf.DXFError, IndexError, KeyError) as error:
+            raise DocumentError(
+                "Не удалось восстановить связи объектов DWG. Нужна контрольная печать."
+            ) from error
         recovered = True
         if report.errors:
             raise DocumentError("Не удалось восстановить структуру DWG. Нужна контрольная печать.")
@@ -310,6 +318,7 @@ def cad(source, out):
         if s.name != "Model" and any(t.dxftype() != "VIEWPORT" or t.dxf.id != 1 for t in s)
     ]
     result = pdf.open()
+    formats = []
     for space in spaces or [drawing.modelspace()]:
         if len(space) > 200000 or len(result) >= MAX_PAGES:
             raise DocumentError("Слишком сложный чертёж.")
@@ -323,7 +332,11 @@ def cad(source, out):
             if spaces
             else layout.Page(420, 297, margins=layout.Margins.all(5))
         )
-        with pdf.open(stream=target.get_pdf_bytes(paper), filetype="pdf") as one:
+        settings = layout.Settings(fit_page=not bool(spaces), scale=1, crop_at_margins=False)
+        with pdf.open(stream=target.get_pdf_bytes(paper, settings=settings), filetype="pdf") as one:
+            formats.append(
+                f"{paper.width:g}×{paper.height:g} → {one[0].rect.width * 25.4 / 72:.1f}×{one[0].rect.height * 25.4 / 72:.1f} мм, поворот {settings.content_rotation}°"
+            )
             result.insert_pdf(one)
     path = out / "cad.pdf"
     result.save(path)
@@ -333,25 +346,53 @@ def cad(source, out):
         if spaces
         else "Вид модели вписан в А3. Проверьте масштаб и шрифты."
     )
+    note += (
+        " "
+        + ", ".join(formats[:10])
+        + (". Лист 1:1 в единицах бумаги." if spaces else ". Масштаб модели не установлен.")
+    )
+    fonts = {Path(s.dxf.font).name for s in drawing.styles if s.dxf.font}
+    if fonts:
+        note += " Проверьте подстановку шрифтов " + ", ".join(sorted(fonts)[:10])
     if recovered:
         note += " Восстановлены служебные записи DWG. Сверьте порядок отрисовки слоёв."
     return path, note
 
 
-def text_page(page, doc, notes):
+def text_page(page, doc, notes, vectors=None):
     """Восстанавливает редактируемые строки, таблицы и рисунки по координатам PDF."""
     tables = []
-    if len(page.get_drawings()) < 1800:
+    paths = page.get_drawings()
+    if len(paths) < 1800:
         tables = [
             t
             for t in page.find_tables(strategy="lines_strict").tables
             if t.row_count > 1 and t.col_count > 1
         ]
     content = [(t.bbox[1], t.bbox[0], "table", t) for t in tables]
+    figures = regions(page, paths, tables, notes)
+    for box in figures:
+        scale = min(4, 3000 / max(box.width, box.height))
+        pix = page.get_pixmap(
+            matrix=pdf.Matrix(scale, scale), clip=box * page.rotation_matrix, annots=False
+        )
+        content.append(
+            (
+                box.y0,
+                box.x0,
+                "image",
+                dict(image=pix.tobytes("png"), bbox=list(box), size=(pix.width, pix.height)),
+            )
+        )
+    if figures:
+        notes.append(
+            f"Рисунки PDF по контурам, областей {len(figures)}. Сверьте подписи в просмотре."
+        )
     for b in page.get_text("dict")["blocks"]:
         x, y, u, v = b["bbox"]
         if b["type"] == 1:
-            content.append((y, x, "image", b))
+            if not any(t.contains(pdf.Rect(b["bbox"])) for t in figures):
+                content.append((y, x, "image", b))
             continue
         lines = []
         for line in b["lines"]:
@@ -359,6 +400,8 @@ def text_page(page, doc, notes):
                 pdf.Rect(t.bbox).contains(pdf.Rect(line["bbox"]).tl + pdf.Point(1, 1))
                 for t in tables
             ):
+                continue
+            if any(t.contains(pdf.Rect(line["bbox"])) for t in figures):
                 continue
             txt = "".join(s["text"] for s in line["spans"]).strip()
             if txt:
@@ -376,8 +419,17 @@ def text_page(page, doc, notes):
         if kind == "image":
             try:
                 doc.add_picture(
-                    io.BytesIO(obj["image"]), width=Mm(min(155, (obj["bbox"][2] - x) * 25.4 / 72))
+                    io.BytesIO(obj["image"]),
+                    width=Mm(
+                        min(
+                            155,
+                            (obj["bbox"][2] - x) * 25.4 / 72,
+                            190 * (obj["bbox"][2] - x) / max(1, obj["bbox"][3] - y),
+                        )
+                    ),
                 )
+                if vectors is not None and obj.get("size"):
+                    vectors.append((obj["size"], obj["bbox"]))
             except Exception:
                 notes.append("Потеря рисунка при преобразовании. Приложите DOCX.")
         if kind == "table":
@@ -387,6 +439,78 @@ def text_page(page, doc, notes):
             for row, values in zip(table.rows, obj.extract()):
                 for cell, value in zip(row.cells, values):
                     cell.text = value or ""
+
+
+def restore_documents(doc, source, root, idx, entry, notes, text):
+    """Делит свой том только при однозначных границах самостоятельных ТЧ."""
+    saved = doc.settings.element.xpath(".//w:docVar[@w:name='StudioMap']/@w:val")
+    if not saved or len(saved[0]) > 200000:
+        return []
+    try:
+        parts = json.loads(saved[0])
+    except ValueError:
+        return []
+    if not isinstance(parts, list) or not 1 < len(parts) <= 24:
+        return []
+    if len(parts) * source.stat().st_size > 64 * MiB or any(
+        not isinstance(u, dict) or u.get("page") or u.get("role") not in ("text", "offer", "spec")
+        for u in parts
+    ):
+        return []
+    body = doc.element.body
+    positions = [
+        i
+        for i, c in enumerate(body)
+        if c.xpath(".//w:bookmarkStart[starts-with(@w:name,'NTUnit')]")
+    ]
+    first = next(
+        (i for i, c in enumerate(body) if c.xpath(".//w:bookmarkStart[@w:name='StudioBody']")), None
+    )
+    if first is None or len([i for i in positions if i >= first]) != len(parts):
+        return []
+    starts = positions[-len(parts) :]
+    if any(not body[i - 1].xpath("./w:pPr/w:sectPr") for i in starts[1:]):
+        return []
+    result = []
+    for n, (part, start, stop) in enumerate(zip(parts, starts, starts[1:] + [len(body)])):
+        piece = Document(source)
+        target = piece.element.body
+        nodes = list(target)
+        if stop < len(nodes):
+            sep = nodes[stop - 1]
+            if sep.xpath(".//w:t|.//w:drawing"):
+                return []
+            target.replace(nodes[-1], sep.xpath("./w:pPr/w:sectPr")[0])
+            for node in nodes[stop - 1 : -1]:
+                target.remove(node)
+        for node in nodes[:start]:
+            target.remove(node)
+        piece.save(root / f"unit-{n}.docx")
+
+        def value(key):
+            """Возвращает только значение проверяемой графы."""
+            v = part.get(key)
+            return v[:120] if isinstance(v, str) else ""
+
+        result.append(
+            (
+                dict(
+                    id=f"{idx}_r{n}",
+                    restored=n,
+                    role=part["role"],
+                    name=entry["name"] + f" · часть {n + 1}",
+                    format=".docx",
+                    page=None,
+                    sheet=value("sheet"),
+                    code=value("code"),
+                    caption=value("caption"),
+                    notes=notes
+                    + ["Границы документа восстановлены из закладок. Сверьте состав тома."],
+                ),
+                text,
+            )
+        )
+    return result
 
 
 def analyze(folder, manifest, progress):
@@ -443,6 +567,14 @@ def analyze(folder, manifest, progress):
                         ]
                         text = "\n".join(known)
                 notes.append("Результат Студии. Обновлены служебные страницы.")
+                restored = restore_documents(doc, target, root, idx, entry, notes, text)
+                if restored:
+                    inputs.extend(restored)
+                    continue
+                if len(doc.sections) > 3:
+                    notes.append(
+                        "Проверьте границы разделов. Для повторной сборки смешанного тома загрузите исходный комплект."
+                    )
 
             if role == "drawing":
                 source = office(target, root)
@@ -481,17 +613,34 @@ def analyze(folder, manifest, progress):
                 if max(page.rect.width, page.rect.height) > 5000:
                     raise DocumentError("Слишком большой лист PDF.")
                 text = page.get_text(sort=True)
+                paths = page.get_cdrawings()
+                mark = read_stamp(page, paths)
+                printed = (
+                    mark["found"]
+                    or len(paths) > 120
+                    and bool(re.search(r"Изм\.?\s+(?:внес|Лист)|(?:взам|инв)\.?\s*№", text, re.I))
+                )
                 drawing = (
-                    ext != ".pdf"
-                    or len(page.get_drawings()) > 450
+                    printed
+                    or ext != ".pdf"
+                    or len(paths) > 450
                     or (
                         page.rect.width > page.rect.height
                         and re.search(r"Масштаб|Стадия|Черт[её]ж", text, re.I)
                     )
                 )
-                role = "drawing" if ext != ".pdf" else classify(text, drawing)
+                role = "drawing" if ext != ".pdf" or printed else classify(text, drawing)
                 code, sheet = stamp(text)
                 issues = notes.copy()
+                if printed:
+                    code = mark["code"] or code
+                    sheet = str(mark["number"] or sheet)
+                    issues.append(
+                        "Исходный бланк сохранён целиком. Реквизиты внизу справа уточните в САПР. Для обработки таблицы выберите спецификацию."
+                    )
+                issues.append(
+                    f"Источник {page.rect.width * 25.4 / 72:.1f}×{page.rect.height * 25.4 / 72:.1f} мм, поворот {page.rotation}°."
+                )
                 if not text.strip() and not drawing:
                     issues.append("Нет читаемого текста. Нужен DOCX или укажите графический лист.")
                 if "\ufffd" in text:
@@ -509,6 +658,8 @@ def analyze(folder, manifest, progress):
                             code=code,
                             sheet=sheet,
                             notes=issues,
+                            stamp=printed,
+                            stampInfo=mark,
                         ),
                         text,
                     )
@@ -516,11 +667,7 @@ def analyze(folder, manifest, progress):
     if not inputs or len(inputs) > MAX_PAGES:
         raise DocumentError("Нет читаемых страниц или их число превышает допустимое.")
     for unit, text in inputs:
-        unit["stamp"] = bool(
-            re.search("стадия", text, re.I)
-            and re.search("листов", text, re.I)
-            and re.search("разраб|пров\\.", text, re.I)
-        )
+        unit.setdefault("stamp", False)
         unit["checks"] = [
             label
             for token, label in [

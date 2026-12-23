@@ -388,7 +388,9 @@ def stamp_table(footer, section, v, part, first, count, form):
     p.paragraph_format.line_spacing = Pt(1)
 
 
-def decorate(section, part, v, gost, brand, first_text, count, first_stamp):
+def decorate(
+    section, part, v, gost, brand, first_text, count, first_stamp, audit=None, first_section=True
+):
     """Отключает наследование шапок на границах форм, меняет поля только активных слоёв."""
     role = part["role"]
     if not gost and not brand:
@@ -405,10 +407,16 @@ def decorate(section, part, v, gost, brand, first_text, count, first_stamp):
     section.bottom_margin = Mm(49 if stamped else 18)
     section.header_distance = Mm(5)
     section.footer_distance = Mm(6)
+    pilot = stamped and audit and audit.req.get("standard") == "2026"
+    if pilot:
+        section.right_margin = Mm(5)
+        section.bottom_margin = Mm(63 if role == "drawing" or part.get("standalone") else 48)
+        section.footer_distance = Mm(2)
+        section.top_margin = Mm(44 if brand_header and first_text else 25 if brand_header else 10)
     pr = section._sectPr
     for node in pr.xpath("./w:pgNumType|./w:pgBorders|./w:headerReference|./w:footerReference"):
         pr.remove(node)
-    if stamped:
+    if stamped and not pilot:
         frame = xml("pgBorders", offsetFrom="page")
         for edge in ["top", "left", "bottom", "right"]:
             put(frame, edge, val="single", sz=6, space=31 if edge == "left" else 14, color="000000")
@@ -433,7 +441,11 @@ def decorate(section, part, v, gost, brand, first_text, count, first_stamp):
             )
             if PROFILE["addresses"] and key == "first":
                 head.add_paragraph(" · ".join(PROFILE["addresses"]), "Реквизиты")
-        if stamped:
+        if pilot:
+            from infrastructure.studio_forms import apply_form
+
+            apply_form(section, part, v, first, head, foot, audit, first_section)
+        elif stamped:
             stamp_table(
                 foot,
                 section,

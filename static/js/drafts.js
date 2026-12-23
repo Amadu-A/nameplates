@@ -2,7 +2,7 @@
 export const axes = ['length', 'width', 'height'];
 export const flowKeys = ['heat_load', 'temp_supply', 'temp_return', 'pipe', 'inlet_dn'];
 export const titles = {
-  designation:'Обозначение изделия', description:'Описание изделия',
+  serial:'Заводской номер', designation:'Обозначение изделия', description:'Описание изделия',
   order:'Номер заказа', scheme:'Обозначение по технологической схеме',
   dimensions:'Габариты рамы, мм', length:'Длина', width:'Ширина', height:'Высота',
   heat_load:'Тепловая нагрузка, Гкал/ч', temperatures:'Температурный график, °C',
@@ -27,9 +27,9 @@ export function combined(fields, key) {
   if (key === 'temperatures') {
     const [supply, back] = values.map(v => v.split(':'));
     if (supply.length !== back.length) return '';
-    return supply.map((t,i) => t+'/'+back[i]).join(' и ');
+    return fields.temp_supply.modes ? values.join('/') : supply.map((t,i) => t+'/'+back[i]).join(' и ');
   }
-  return key === 'heat_load' ? values[0].replaceAll(':',' : ') : values[0];
+  return key === 'heat_load' && !fields.heat_load?.modes ? values[0].replaceAll(':',' : ') : values[0];
 }
 function setValue(d, key) {
   const id = group(key);
@@ -49,7 +49,7 @@ function setValue(d, key) {
 const editId = key => axes.includes(key) ? 'axis:'+key : key;
 const rowFor = (d,key) => d.form.parameters.find(p=>p.id===key);
 function context(d,key) {
-  if(scopeFields.includes(key)) return JSON.stringify([d.scope]);
+  if(scopeFields.includes(key)) return JSON.stringify([d.scope,d.boundary]);
   if(!drawingFields.includes(key)) return null;
   const ed=edition(d);
   const connected=connectionFields.includes(key);
@@ -66,7 +66,7 @@ function context(d,key) {
     const options=field.options.filter(v=>v.status!=='context').map(identity).sort();
     return [field.value,field.source && identity(field.source),options];
   });
-  return JSON.stringify([d.selected,d.scope,pair,proof]);
+  return JSON.stringify([d.selected,d.scope,d.boundary,pair,proof]);
 }
 
 function manualValue(d,key) {
@@ -143,6 +143,7 @@ export function recordForm(d,form) {
 }
 
 export function choose(d,key,option) {
+  if(option.status==='context' || option.excluded)return;
   const cell = d.fields[key];
   cell.source = option;
   cell.status = 'confirmed';
@@ -203,7 +204,9 @@ export function selectEdition(d,id) {
     d.pair=null;
     return;
   }
-  applyFields(d,Object.fromEntries(Object.entries(ed.fields).filter(([k])=>!flowKeys.includes(k))),keep);
+  const source=Object.fromEntries(Object.entries(ed.fields).filter(([k])=>!flowKeys.includes(k)));
+  if(ed.groupOnly && d.scope==='Одна ёмкость')for(const axis of axes)source[axis]=empty();
+  applyFields(d,source,keep);
   applyPair(d,d.scope==='Одна ёмкость' ? null : keep && d.pairExplicit ? oldPair : ed.chosen,keep);
 }
 
@@ -231,6 +234,8 @@ export function blockers(d) {
   if (!d) return [];
   const ed=edition(d);
   if (!ed) return ['Выберите редакцию документа'];
+  if(ed.groupOnly && d.scope==='Группа ВАП')return ['Группа ВАП только для сверки. Создайте отдельные карточки в составе поставки'];
+  if(d.issues?.length)return d.issues;
   if (ed.scope.length && !d.scope) return ['Уточните границу изделия'];
   if (ed.flows.length && d.pair == null && d.scope!=='Одна ёмкость') return ['Выберите подключение'];
   const keys=['designation','description',...d.form.parameters.flatMap(p=>d.edits[p.id] ? [p.id] : parts(p.id))];
@@ -255,6 +260,7 @@ export function changeScope(d,label) {
   const perVessel=label==='Одна ёмкость';
   const fields={};
   for (const key of [...axes,'designation','description']) fields[key]=ed.fields[key];
+  if(perVessel && ed.groupOnly)for(const axis of axes)fields[axis]=empty();
   applyFields(d,fields,false);
   applyPair(d,perVessel ? null : ed.chosen,false);
   d.pairExplicit=false;

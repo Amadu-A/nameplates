@@ -304,7 +304,8 @@ class Jobs:
                             return
                         write(path / "status", dict(state="processing", done=i, count=len(files)))
                         if not any(
-                            n.lower().endswith((".pdf", ".doc", ".docx")) for n in f["names"]
+                            n.lower().endswith((".pdf", ".doc", ".docx", ".json"))
+                            for n in f["names"]
                         ):
                             data = dict(
                                 error="Формат не поддерживается. Для DWG приложите цифровой PDF или заполните вручную."

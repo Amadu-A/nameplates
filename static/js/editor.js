@@ -14,7 +14,7 @@ let template, limits, timer, calculation, action;
 let loading = false;
 let nextRow = 0;
 const drafts = importer({
-  read: command,
+  read: command, save, invalidate,
   show(data) { fillForm(data); drafts.decorate(); update(); },
   copy(data) { save(new Blob([JSON.stringify(data,null,2)], {type:'application/json'}), 'DRAFT_manual.json'); },
 });
@@ -258,7 +258,7 @@ async function useDocument(format) {
         : await request(`/api/export/${format}`, result.payload, fetch, controller.signal);
       if (!blob.size) throw new Error('Пустой файл');
       if (state.current(result.revision)) {
-        save(blob, `${result.filename}.${format}`);
+        save(blob, `${drafts.current()?.instance ? "DRAFT_"+drafts.current().node.id+"_" : ""}${result.filename}.${format}`);
         if (!drafts.current() && !result.report.requires_approval) setStatus('✓ Макет готов', 'ready');
       }
     }

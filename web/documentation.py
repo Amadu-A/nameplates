@@ -57,6 +57,12 @@ class Unit(BaseModel):
     code: str = ""
     caption: str = ""
     existing_stamp: bool = False
+    drawing_kind: Literal["drawing", "product", "sketch", "identical"] = "drawing"
+    standalone: bool = False
+    change: str = ""
+    material: str = ""
+    mass: str = ""
+    scale: str = ""
 
 
 class Settings(BaseModel):
@@ -68,6 +74,11 @@ class Settings(BaseModel):
     gost: bool
     brand: bool
     pdf: bool
+    standard: Literal["2026", "legacy"] = "2026"
+    objectType: Literal["auto", "linear", "production", "nonproduction"] = "auto"
+    repairSpec: bool = False
+    volumes: str = ""
+    baseCode: str = Field(default="", max_length=120)
     values: dict[str, str] = Field(max_length=32)
     edits: dict[str, str] = Field(default_factory=dict, max_length=1500)
     author: str = Field(default="", max_length=100)

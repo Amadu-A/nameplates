@@ -33,6 +33,7 @@ class View(BaseModel):
     n: int = Field(gt=0)
     box: tuple[float, float, float, float]
     full: bool = False
+    traces: list[tuple[float, float, float, float]] = Field(default_factory=list, max_length=3)
 
 
 def attach_imports(app, jobs):

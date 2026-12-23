@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "order": "УЧ-001",
+  "contracts": [
+    {
+      "number": "Учебный договор",
+      "revision": "1",
+      "active": true,
+      "positions": [
+        {
+          "position": "1",
+          "name": "Ёмкость ВАП",
+          "designation": "УЧ-ВАП",
+          "unit": "шт",
+          "quantity": 2,
+          "kind": "vap",
+          "serials": [
+            "0001",
+            "0002"
+          ]
+        },
+        {
+          "position": "2",
+          "name": "Грязевик",
+          "designation": "УЧ-ГР",
+          "unit": "шт",
+          "quantity": 1,
+          "kind": "filter"
+        }
+      ]
+    }
+  ]
+}

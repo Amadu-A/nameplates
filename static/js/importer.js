@@ -2,6 +2,7 @@
 import {axes, blockers, changeAxis, changeScope, choose, edition, group, manualReview, needs, newDraft,
   parts, recordForm, resolveManual, restoreEdited, selectEdition, selectPair, titles} from './drafts.js';
 
+import {supplyPanel, reconcile, syncPosition, validate} from './supply.js';
 const hook = key => document.querySelector(`[data-${key}]`);
 const el = (tag,text,cls) => {
   const item=document.createElement(tag);
@@ -68,7 +69,7 @@ async function dropped(items, files) {
   return docs;
 }
 
-const stage = () => ({files:[],drafts:new Map(),active:null,data:null,job:null});
+const stage = () => ({positions:[],seen:new Set(),sequence:0,boundary:'',files:[],drafts:new Map(),active:null,data:null,job:null});
 
 export function importer(editor) {
   const transfer=hook('transfer'), panel=hook('project'), proof=hook('proof'), picker=hook('files');
@@ -90,6 +91,14 @@ export function importer(editor) {
     focus=null;
   }
   function show(id,refresh=true) {
+    if(!manual && ready)manual=editor.read();
+    for(const pos of session.positions)if(pos.links.includes(id) && pos.items.length) {
+      const d=session.drafts.get(pos.items[0]);
+      const old=d.boundary;
+      syncPosition(session,pos,manual);
+      if(old!==session.drafts.get(pos.items[0]).boundary)pos.confirmed=false;
+    }
+    validate(session);
     const scroll=hook('parameters').scrollTop;
     const same=id===session.active;
     closeDetail();
@@ -107,14 +116,17 @@ export function importer(editor) {
     hook('upload').disabled=hook('more').disabled=!ready || !!processing;
     hook('drop').hidden=!!session.data || !!processing;
     hook('more').hidden=!session.data;
-    hook('back').hidden=!session.data;
+    hook('back').hidden=!session.data && !session.positions.length;
     hook('manual').disabled=!current();
     hook('undo').disabled=!previous || !!processing;
     panel.replaceChildren();
-    if(!session.data) return;
+    validate(session);
+    hook('supply').inert=!ready || !!processing;
+    supplyPanel(hook('supply'),session,{el,button,select,show,manual:manual||(ready?editor.read():{}),docFor,save:editor.save,invalidate:editor.invalidate});
+    if(!session.data && !session.positions.length) return;
     const docs=documents(), errors=docs.filter(d=>d.error);
     const list=el('details');
-    list.append(el('summary',`Файлов — ${session.files.length} · Найдено узлов — ${session.drafts.size}`));
+    list.append(el('summary',`Файлов — ${session.files.length} · Найдено узлов — ${session.data?.nodes.length||0}`));
     const ul=el('ul');
     for (const doc of docs) ul.append(el('li',doc.names.join(', ')+' · '+(doc.error ||
       [doc.role,doc.stamp,doc.revision!==doc.role && doc.revision,doc.raster?.length && 'Схема без текста, проверьте вручную'].filter(Boolean).join(' · '))));
@@ -126,7 +138,7 @@ export function importer(editor) {
       if(!session.drafts.size) list.open=true;
     }
     if(!session.drafts.size) {
-      panel.append(el('p','Применимая РД со штампом не найдена. Добавьте цифровой PDF с общими данными или продолжите вручную.','notice'));
+      if(!session.positions.length)panel.append(el('p','Применимая РД со штампом не найдена. Добавьте цифровой PDF с общими данными или продолжите вручную.','notice'));
       return;
     }
     panel.append(select('Изделие', [...session.drafts.values()].map(d=>[d.node.id,d.node.title]),
@@ -134,7 +146,8 @@ export function importer(editor) {
     const d=current();
     if(!d) return;
     const ed=edition(d);
-    if(d.node.editions.length>1 || !d.node.selected) {
+    if(d.instance)panel.append(el('p',d.issues.length ? d.issues.join(' · ') : d.incomplete?'Черновик · нет заводского номера':'Индивидуальный черновик','notice'));
+    if(!d.instance && (d.node.editions.length>1 || !d.node.selected)) {
       panel.append(select('Редакция',d.node.editions.map(e=>[e.id,
         [e.stamp,e.revision,docFor(e.id).names[0]].join(' · '),e.withheld]),d.selected,
         id=>{d.explicit=!!id; selectEdition(d,id||null);show(session.active);},'Выберите редакцию'));
@@ -143,7 +156,7 @@ export function importer(editor) {
       panel.append(el('p','Проверьте редакцию и статус выдачи. Не выданные комплекты исключены.','notice'));
       return;
     }
-    const changes=docFor(ed.id).changes || [];
+    const changes=docFor(ed.id)?.changes || [];
     if(changes.length) {
       const info=el('details');
       info.append(el('summary',ed.stamp+' · '+ed.revision));
@@ -161,7 +174,12 @@ export function importer(editor) {
     if(ed.scope.length && !d.scope) {
       panel.append(el('small','Уточните состав поставки перед выгрузкой.'));
     }
-    if(!ed.flows.length) panel.append(el('p','Пара линий не установлена. Проверьте схему и заполните вручную.','notice'));
+    if(!ed.flows.length && !d.instance) panel.append(el('p','Пара линий не установлена. Проверьте схему и заполните вручную.','notice'));
+    if(ed.groupOnly)panel.append(el('p','Группа ВАП служит для сверки. Заводские номера указываются отдельно в составе поставки.','notice'));
+    for(const mode of d.fields.heat_load?.modes || []) {
+      const t=mode.sources;
+      panel.append(el('p',mode.label+' · '+t.heat_load.value+' '+t.heat_load.unit+' · '+t.temp_supply.value+'/'+t.temp_return.value+' °C · стр. '+t.heat_load.page));
+    }
     if(!focus) {
       const manualKey=['designation','description',...d.form.parameters.map(row=>row.id)]
         .flatMap(key=>d.edits[key] ? [key] : parts(key)).find(key=>manualReview(d,key));
@@ -230,6 +248,7 @@ export function importer(editor) {
           next.job=task.job;
           next.data=status.result;
           for(const node of next.data.nodes) next.drafts.set(node.id,newDraft(node,manual,session.drafts.get(node.id)));
+          reconcile(next,session,manual);
           const active=next.drafts.has(session.active) ? session.active :
             (!task.stay && !session.drafts.size && next.drafts.size===1 ? next.drafts.keys().next().value : null);
           dispose(reverted?.job);
@@ -349,7 +368,7 @@ export function importer(editor) {
     card.replaceChildren(el('p','Загружаем фрагмент…'));
     try {
       const response=await api(session.job,'/fragment',{method:'POST',headers:{'Content-Type':'application/json'},
-        signal:req.signal,body:JSON.stringify({doc:s.doc,n:s.page,box:s.boxes[i],full})});
+        signal:req.signal,body:JSON.stringify({doc:s.doc,n:s.page,box:s.boxes[i],full,traces:[s.dimension_line,...(s.extensions||[])].filter(Boolean)})});
       const blob=await response.blob();
       if(req.signal.aborted || !card.isConnected) return;
       imageURL=URL.createObjectURL(blob);
@@ -379,6 +398,11 @@ export function importer(editor) {
     const where=s.page ? 'Страница PDF '+s.page+' · лист по штампу '+(s.sheet || 'не определён')+changed : 'Абзац или ячейка '+s.paragraph;
     card.append(el('p',[doc.names.join(', '),doc.stamp,s.revision,where].filter(Boolean).join(' · ')),
       el('b',s.raw),el('p',s.reason));
+    if(s.extensions) {
+      card.append(el('small','Вид '+s.view+' · '+titles[s.field]+'. Красный — размер, синий — найденные выносные линии ('+s.extensions.filter(Boolean).length+' из 2). Совпадающие проекции: '+s.projections.join(', ')+'.'));
+      const lines=[s.boxes[0],s.dimension_line,...s.extensions].filter(Boolean);
+      s={...s,boxes:[[0,1,2,3].map(i=>Math[i<2?'min':'max'](...lines.map(b=>b[i])))]};
+    }
     if(s.marks) {
       s={...s,boxes:[...s.boxes,...s.marks]};
     }

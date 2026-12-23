@@ -1,4 +1,11 @@
 /* Блок документации и доказательств в существующей правой колонке. */
+.supply { border:1px solid var(--border);border-radius:7px;padding:6px 10px;margin-bottom:8px; }
+.supply summary {color:var(--accent);font-weight:600;}
+.supply .supply__grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:5px;}
+.supply input[type=checkbox]{accent-color:var(--accent)}
+.supply .button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.supply details {border-top:1px solid var(--border);padding-block:5px}
+.supply [type=checkbox]{vertical-align:middle}
 .documents-link { display:none; color:white; white-space:nowrap; font-size:.86rem; }
 .documents { scroll-margin-block:12px; font-size:.86rem; overflow-wrap:anywhere; }
 .documents:focus { outline:none; }

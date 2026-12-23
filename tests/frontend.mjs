@@ -331,3 +331,79 @@ test('Подписи, порядок, контакты, произвольные
   assert.equal(entered(d,'extra'),'11');
   assert.deepEqual(d.form.parameters.map(r=>[r.id,r.label]),labels);
 });
+
+import {position,resize,validate,previewTransfer,transfer,reconcile,syncPosition} from '../static/js/supply.js';
+const orderSession=()=>({drafts:new Map(),positions:[],sequence:0,boundary:'',seen:new Set(),data:{positions:[]}});
+const product={position:'01',order:'0001',kind:'vap',name:'Ёмкость',designation:'УЧ-01',confirmed:true};
+const property=(d,key)=>d.form.parameters.find(p=>p.id===key);
+function fillValue(d,key,value){
+  const form=structuredClone(d.form);
+  form.parameters.find(p=>p.id===key).value=value;
+  recordForm(d,form);
+}
+for (const n of [1,2,6,20]) test('Состав поставки, количество '+n,()=>{
+  const s=orderSession(),p=position(s,product);
+  assert.ok(resize(s,p,n,manual));
+  assert.equal(new Set(p.items).size,n);
+  const items=p.items.map(id=>s.drafts.get(id));
+  assert.ok(items.every(d=>d.incomplete && !property(d,'serial').value));
+  items.forEach((d,i)=>fillValue(d,'serial',String(i+1).padStart(4,'0')));
+  validate(s);
+  assert.equal(property(items[0],'serial').value,'0001');
+  assert.ok(items.every(d=>!d.incomplete && !blockers(d).length));
+  if(n>1){
+    fillValue(items[1],'serial','0001');validate(s);
+    assert.ok(blockers(items[0]).length && blockers(items[1]).length);
+    assert.equal(resize(s,p,1,manual),false);
+    assert.equal(s.drafts.size,n);
+    assert.ok(resize(s,p,1,manual,true));
+    assert.deepEqual(blockers(s.drafts.get(p.items[0])),[]);
+  }
+});
+
+test('Перенос общих свойств только по явному списку и без замены индивидуальных фактов',()=>{
+ const s=orderSession(),p=position(s,product);
+ resize(s,p,3,manual);
+ const [one,two,three]=p.items.map(id=>s.drafts.get(id));
+ for (const [k,v]of Object.entries({serial:'005',mass_actual:'5',heat_load:'0,206',coolant:'Вода'}))fillValue(one,k,v);
+ fillValue(two,'coolant','Раствор');
+ const plan=previewTransfer(s,one,[p.items[1]],['serial','mass_actual','heat_load','coolant']);
+ assert.deepEqual(plan.map(t=>t.key),['heat_load']);
+ assert.equal(property(two,'heat_load').value,'');
+ transfer(s,plan);
+ assert.equal(property(two,'heat_load').value,'0,206');
+ assert.equal(property(two,'coolant').value,'Раствор');
+ assert.equal(property(three,'heat_load').value,'');
+ assert.equal(property(two,'mass_actual').value,'');
+ const filter=position(s,{...product,kind:'filter'});
+ resize(s,filter,1,manual);
+ assert.deepEqual(s.drafts.get(filter.items[0]).form.parameters.map(p=>p.id),['order','serial']);
+});
+test('Конфликт позиций, прежние значения и независимые черновики',()=>{
+ const s=orderSession(),p=position(s,{...product,contract:'1',revision:'a'});
+ resize(s,p,1,manual);
+ const item=p.items[0];
+ fillValue(s.drafts.get(item),'inlet_dn','15');
+ const next=orderSession();next.data.positions=[{...product,contract:'1',revision:'b',quantity:2}];
+ reconcile(next,s,manual);
+ const v=next.positions[0];
+ assert.equal(v.conflicts.length,1);
+ assert.ok(blockers(next.drafts.get(item)).length);
+ assert.equal(property(next.drafts.get(item),'inlet_dn').value,'15');
+ v.revision='b';v.confirmed=true;syncPosition(next,v,manual);
+ assert.ok(blockers(next.drafts.get(item)).includes(titles.inlet_dn));
+ assert.deepEqual(blockers(s.drafts.get(item)),[]);
+});
+test('Для группы блокируется выпуск и копирование общего ввода',()=>{
+ const n=exampleNode();
+ Object.assign(n.editions[0],{groupOnly:true,scope:['Группа ВАП','Одна ёмкость']});
+ const d=newDraft(n,manual);changeScope(d,'Группа ВАП');
+ assert.match(blockers(d).join(),/только для сверки/);
+ const s=orderSession(),p=position(s,product);resize(s,p,1,manual);
+ assert.deepEqual(previewTransfer(s,d,p.items,['temperatures','heat_load','inlet_dn']),[]);
+});
+test('Порядок связанных режимов при печати',()=>{
+ const f={temp_supply:{value:'120:74',modes:[{},{}]},temp_return:{value:'69:41'},heat_load:{value:'12,013:0,206',modes:[{},{}]}};
+ assert.equal(combined(f,'temperatures'),'120:74/69:41');
+ assert.equal(combined(f,'heat_load'),'12,013:0,206');
+});

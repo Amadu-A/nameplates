@@ -6,7 +6,7 @@ import re
 from infrastructure.drawing import box_union, center
 
 number = r"\d+(?:[,.]\d+)?"
-tube = re.compile(r"^[Ø∅⌀](\d+)[xх×](" + number + r")$", re.I)
+tube = re.compile(r"^[Ø∅⌀](" + number + r")[xх×](" + number + r")$", re.I)
 parameter = re.compile(
     r"^(Q|G|[ТTВ]\d+(?:\.\d+)*|[PР]\d+(?:\.\d+)*|ΔP)\s*(м\.от\.|от\.)?\s*=\s*("
     + number

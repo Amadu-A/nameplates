@@ -1,0 +1,145 @@
+{
+  "$defs": {
+    "Contract": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Number",
+          "type": "string"
+        },
+        "revision": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Revision",
+          "type": "string"
+        },
+        "active": {
+          "title": "Active",
+          "type": "boolean"
+        },
+        "positions": {
+          "items": {
+            "$ref": "#/$defs/Position"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Positions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "number",
+        "revision",
+        "active",
+        "positions"
+      ],
+      "title": "Contract",
+      "type": "object"
+    },
+    "Position": {
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Position",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "designation": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Designation",
+          "type": "string"
+        },
+        "quantity": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "unit": {
+          "default": "шт",
+          "enum": [
+            "шт",
+            "компл",
+            "блок"
+          ],
+          "title": "Unit",
+          "type": "string"
+        },
+        "kind": {
+          "default": "other",
+          "enum": [
+            "vap",
+            "filter",
+            "atp",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "serials": {
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f]+$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Serials",
+          "type": "array"
+        }
+      },
+      "required": [
+        "position",
+        "name",
+        "quantity"
+      ],
+      "title": "Position",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "1",
+      "title": "Version",
+      "type": "string"
+    },
+    "order": {
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f]+$",
+      "title": "Order",
+      "type": "string"
+    },
+    "contracts": {
+      "items": {
+        "$ref": "#/$defs/Contract"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Contracts",
+      "type": "array"
+    }
+  },
+  "required": [
+    "version",
+    "order",
+    "contracts"
+  ],
+  "title": "Order",
+  "type": "object"
+}

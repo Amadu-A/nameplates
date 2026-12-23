@@ -80,15 +80,16 @@
             <h2 id="docs-title">Документы изделия</h2>
             <button type="button" class="button button--plain" data-more hidden>＋ Добавить файлы</button>
           </div>
-          <input type="file" hidden data-files accept=".pdf,.doc,.docx" multiple>
+          <input type="file" hidden data-files accept=".pdf,.doc,.docx,.json" multiple>
           <div class="drop-area" data-drop>
             <svg width="35" height="35" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 20v8h24v-8M16 21V4m-8 8 8-8 8 8"/>
             </svg>
-            <div><strong>Перетащите ПД / РД сюда</strong><p>Один файл или комплект · PDF, DOC, DOCX</p></div>
+            <div><strong>Перетащите ПД / РД сюда</strong><p>Один файл или комплект · PDF, DOC, DOCX, JSON</p></div>
             <button type="button" class="button" data-upload disabled>Выбрать файлы</button>
           </div>
           <div data-transfer role="status"></div>
+          <div data-supply></div>
           <div data-project></div>
           <div data-proof></div>
           <div class="documents__actions" data-back hidden>
@@ -154,6 +155,16 @@
           </div>
         </label>
       </div>
+      <details id="form-settings"><summary>Формы, разделы и состав ПД</summary>
+        <div class="reqgrid">
+          <label class="req">Основные надписи<select id="standard"><option value="2026">СПДС 2026 · опытный профиль</option><option value="legacy">Предыдущий профиль</option></select></label>
+          <label class="req">Вид объекта<select id="obj-type"><option value="auto">Уточнить по проекту</option><option value="linear">Линейный</option><option value="production">Производственный</option><option value="nonproduction">Непроизводственный</option></select></label>
+          <label class="req">Базовое обозначение ПД<input id="base-code" maxlength="120" placeholder="Для ведомости по форме 13"></label>
+          <label class="req">Состав ПД по томам<textarea id="volumes" maxlength="4000" rows="3" placeholder="Номер | Обозначение | Название | Примечание"></textarea></label>
+        </div>
+        <label><input id="repair-spec" type="checkbox"> Исправить порядок и добавить недостающие графы формы 1 с сохранением данных</label>
+        <p class="sub">Состав ПД формируется только по указанным томам. Каждую строку начните с номера тома. Применимость редакции и исключения проверяет нормоконтроль.</p>
+      </details>
     </section>
     <section class="card">
       <h2><span class="stepnum">3</span> Реквизиты — только недостающее</h2>

@@ -47,8 +47,9 @@ def metadata(inputs, projects, profile):
         fields=fields,
         project=selected if lookup else "",
         directory=projects.version,
-        gost=any(u["role"] != "offer" for u, _ in inputs),
-        brand=True,
+        gost=any(profile["layers"][u["role"]][0] for u, _ in inputs),
+        brand=any(profile["layers"][u["role"]][1] for u, _ in inputs),
+        layers=profile["layers"],
     )
 
 
@@ -65,6 +66,15 @@ def validate_request(meta, req):
             if not clean_date(values[key]):
                 raise DocumentError("Проверьте даты. Используйте ДД.ММ.ГГ.")
             values[key] = clean_date(values[key])
+    if requested_volumes := req.get("volumes", "").strip():
+        if any(
+            not (3 <= len(line.split("|")) <= 4 and all(s.strip() for s in line.split("|")[:3]))
+            for line in requested_volumes.splitlines()
+            if line.strip()
+        ):
+            raise DocumentError(
+                "Состав ПД. Укажите номер тома, обозначение и название через вертикальную черту."
+            )
     return [dict(units[u["id"]], **u) for u in req["units"]]
 
 
@@ -80,6 +90,19 @@ def history(previous, requested, meta, author):
 
     def describe(data, group):
         """Сравнивает отображаемые параметры, независимо от порядка ключей JSON."""
+        if group == "profile":
+            return {
+                k: data.get(k, default)
+                for k, default in (
+                    ("standard", "2026"),
+                    ("objectType", "auto"),
+                    ("repairSpec", False),
+                    ("volumes", ""),
+                    ("baseCode", ""),
+                    ("gost", meta.get("gost")),
+                    ("brand", meta.get("brand")),
+                )
+            }
         if group != "units":
             return data[group]
         return {
@@ -92,6 +115,16 @@ def history(previous, requested, meta, author):
                         u.get("code"),
                         u.get("sheet"),
                         u.get("caption"),
+                        u.get("change"),
+                        u.get("material"),
+                        u.get("mass"),
+                        u.get("scale"),
+                        "Без титула" if u.get("standalone") else "",
+                        {
+                            "product": "Изделие",
+                            "sketch": "Эскиз",
+                            "identical": "Одно наименование",
+                        }.get(u.get("drawing_kind"), ""),
                         "Сохранить штамп" if u.get("existing_stamp") else "",
                     ],
                 )
@@ -99,7 +132,7 @@ def history(previous, requested, meta, author):
             for i, u in enumerate(data[group], 1)
         }
 
-    for group in ("values", "edits", "units"):
+    for group in ("values", "edits", "units", "profile"):
         before = describe(base, group)
         after = describe(requested, group)
         for key in sorted(before.keys() | after.keys()):
@@ -109,7 +142,18 @@ def history(previous, requested, meta, author):
                 items.append(
                     dict(
                         code=f"РУЧН-{len(items) + 1:02d}",
-                        place=LABELS.get(key, key),
+                        place=LABELS.get(
+                            key,
+                            {
+                                "standard": "Редакция",
+                                "objectType": "Тип объекта",
+                                "baseCode": "Базовый шифр",
+                                "volumes": "Состав ПД",
+                                "repairSpec": "Сборка граф",
+                                "gost": "Формы ГОСТ",
+                                "brand": "Нео-Терм",
+                            }.get(key, key),
+                        ),
                         before=old,
                         after=new,
                         reason="Правка проектировщика",

@@ -72,7 +72,7 @@ function lock(flag){
   by('cancel-doc').hidden=!flag;
   by('discard').hidden=!files.length;
   by('discard').textContent=flag?'Отменить и удалить':'Удалить комплект';
-  for(const node of panel.querySelectorAll('#filelist button,#mapping button,#mapping input,#mapping select,#values input,#values select,.profile input,#btn-add,#pdf-opt'))node.disabled=flag||node.dataset.detected==='true';
+  for(const node of panel.querySelectorAll('#form-settings input,#form-settings textarea,#form-settings select,#filelist button,#mapping button,#mapping input,#mapping select,#values input,#values select,.profile input,#btn-add,#pdf-opt'))node.disabled=flag||node.dataset.detected==='true';
 }
 async function request(path='',options={},target=job){
   const response=await fetch(api+(target?'/'+target.id:'')+path,{...options,cache:'no-store',
@@ -87,7 +87,14 @@ const post=(path,obj,target=job)=>request(path,{method:'POST',headers:{'Content-
 function dispose(t){
   if(t)request('',{method:'DELETE',keepalive:true},t).catch(()=>{});
 }
+const settings=by('form-settings');
+settings.oninput=()=>{invalidate();syncSettings();};
+function syncSettings(){
+  settings.hidden=!gost.checked;
+  for(const key of ['volumes','obj-type','base-code'])by(key).closest('label').hidden=by('standard').value!=='2026';
+}
 function profiles(){
+  syncSettings();
   gost.closest('label').classList.toggle('on',gost.checked);
   brand.closest('label').classList.toggle('on',brand.checked);
   for(const box of [gost,brand]){
@@ -111,7 +118,8 @@ function renderValues(){
   const required=el('div',null,'reqgrid'), optional=el('div',null,'reqgrid');
   for(const f of meta.fields){
     const options=Object.keys(f.options);
-    const needed=f.required||options.length>1;
+    const noTitle=units.length===1 && units[0].standalone && by('standard').value==='2026';
+    const needed=(f.required && !(noTitle && ['sro','volume','agreeOrg','agreed','agreeDate'].includes(f.key)))||options.length>1;
     const label=el('label',null,'req');
     const src=el('span');
     const refresh=()=>{
@@ -197,10 +205,31 @@ function mapping(expanded=false){
     if(data.stamp)keep.dataset.detected='true';
     keep.onchange=()=>{unit.existing_stamp=keep.checked;invalidate();};
     stamp.append(keep,document.createTextNode(data.stamp?'Исходный штамп найден и будет сохранён':'На листе уже есть штамп'));
-    const toggle=()=>{stamp.hidden=caption.hidden=code.hidden=sheet.hidden=unit.role!=='drawing';};
+    const options=el('details',null,'drawing-caption');
+    options.append(el('summary','Обозначение, форма и изменение'));
+    const kind=el('select');
+    kind.setAttribute('aria-label','Вид чертежа');
+    for(const [key,name] of Object.entries({drawing:'Основной комплект или ГЧ · форма 3',product:'Чертёж изделия · 4 и 6',sketch:'Эскиз · 5 и 6',identical:'Единое название и полная замена листов · 3 и 6'}))kind.append(new Option(name,key,false,unit.drawing_kind===key));
+    const separate=el('label'), standalone=el('input');standalone.type='checkbox';standalone.checked=!!unit.standalone;
+    standalone.onchange=()=>{unit.standalone=standalone.checked;invalidate();renderValues();};
+    separate.append(standalone,document.createTextNode(' Самостоятельный документ без своего титула · 3 и 6'));
+    options.append(kind,separate);
+    const props=[];
+    for(const [key,title] of Object.entries({change:'Номер изменения',material:'Материал',mass:'Масса',scale:'Масштаб'})){
+      const control=input(title,unit[key],v=>unit[key]=v);control.placeholder=title;control.maxLength=120;
+      options.append(control);if(key!=='change')props.push(control);
+    }
+    const toggle=()=>{
+      const graphic=unit.role==='drawing';
+      stamp.hidden=sheet.hidden=kind.hidden=!graphic;separate.hidden=graphic||unit.role==='offer';
+      code.hidden=caption.hidden=options.hidden=unit.role==='title';
+      caption.placeholder=graphic?'Наименование изображения':'Наименование документа в томе';
+      for(const field of props)field.hidden=!graphic||unit.drawing_kind!=='product';
+    };
+    kind.onchange=()=>{unit.drawing_kind=kind.value;toggle();invalidate();};
     select.onchange=()=>{
       unit.role=select.value;
-      if(!manualProfile)gost.checked=units.some(u=>u.role!=='offer');
+      if(!manualProfile){gost.checked=units.some(u=>meta.layers[u.role][0]);brand.checked=units.some(u=>meta.layers[u.role][1]);}
       toggle();fileList();invalidate();profiles();
     };
     toggle();
@@ -219,7 +248,7 @@ function mapping(expanded=false){
       }
       row.firstChild.append(actions);
     }
-    row.append(caption,stamp);
+    row.append(caption,stamp,options);
     details.append(row);
   }
   host.append(details);
@@ -254,7 +283,7 @@ async function submit(next){
     const state=await poll(id,false);
     if(!state)return;
     meta=state.meta;meta.originals=files.slice();
-    units=meta.units.map(({id,role,sheet,code})=>({id,role,sheet,code}));
+    units=meta.units.map(({id,role,sheet,code,caption})=>({id,role,sheet,code,caption:caption||""}));
     values=Object.fromEntries(meta.fields.map(f=>[f.key,f.value]));
     if(!manualProfile){gost.checked=meta.gost;brand.checked=meta.brand;}
     notice('Комплект загружен · '+files.length+' · '+state.seconds.toFixed(1)+' с');
@@ -266,7 +295,7 @@ async function submit(next){
 by('btn-add').onclick=()=>picker.click();
 picker.onchange=()=>{if(picker.files.length)submit([...files,...picker.files]);picker.value='';};
 by('retry').onclick=()=>submit(files);
-by('discard').onclick=()=>{manualProfile=false;submit([]);};
+by('discard').onclick=()=>{manualProfile=false;by('volumes').value=by('base-code').value='';by('repair-spec').checked=false;submit([]);};
 by('cancel-doc').onclick=()=>{
   const saved=files;
   submit([]);
@@ -285,7 +314,7 @@ window.addEventListener('pagehide',event=>{if(!event.persisted)dispose(job);});
 async function generate(change=null){
   if(busy||!meta)return;
   const id=++serial;
-  const next=structuredClone({revision,units,values,gost:gost.checked,brand:brand.checked,pdf:pdf.checked,edits});
+  const next=structuredClone({revision,units,values,gost:gost.checked,brand:brand.checked,pdf:pdf.checked,edits,standard:by('standard').value,objectType:by('obj-type').value,repairSpec:by('repair-spec').checked,volumes:by('volumes').value,baseCode:by('base-code').value});
   if(change){
     const [key,value]=change;
     (Object.hasOwn(values,key)?next.values:next.edits)[key]=value;
@@ -317,6 +346,11 @@ function showPreview(){
   by('preview-info').textContent=`Страниц · ${result.pages.length}    Записей в протоколе · ${result.count}. Нажмите на текст для правки.`;
   const issues=by('document-issues');
   issues.replaceChildren();
+  const report=el('details');
+  report.append(el('summary','Сходимость листов и разделов'));
+  for(const p of result.pages)report.append(el('p',`${p.source} · стр. ${p.page} · исходный лист ${p.sheet||'—'} · расчёт ${p.expected} · штамп ${p.stamp} · ведомость ${p.registered||'—'} · содержание ${p.toc.join(', ')||'—'}`));
+  for(const item of result.outline||[])report.append(el('p',[item.key,item.basis,item.status,item.evidence].filter(Boolean).join(' · ')));
+  issues.append(report);
   if(result.blocked)issues.append(el('p','Выдача заблокирована. Исправьте отмеченные сведения и оформите заново.','danger'));
   for(const item of result.issues){
     const link=button(`Стр. ${item.page} · ${item.place}. ${item.reason}`,()=>showPage(item.page));

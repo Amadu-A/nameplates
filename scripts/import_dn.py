@@ -51,18 +51,22 @@ def collect(xlsx, docx):
                     scope="без ограничения стенки" if wall is None else "точная пара",
                 )
             )
-        if not any(row[0] == 150 and "159" in str(row) for row in next(iter(sheets.values()))):
-            raise ValueError("Нет обоснования в сводной таблице")
-        rules.append(
-            dict(
-                od=159,
-                wall=4.5,
-                dn=150,
-                source="D38, примечание и разбор РД",
-                scope="точная пара",
-                type="proposal",
+        confirmed = json.loads(
+            (Path(__file__).resolve().parents[1] / "assets/dn-confirmations.json").read_text(
+                encoding="utf-8"
             )
         )
+        for item in confirmed["pairs"]:
+            if not item["wall"] or not item["basis"] or not item["date"]:
+                raise ValueError("Нет основания подтверждения")
+            rules.append(
+                dict(
+                    **item,
+                    source="Решение владельца от " + item["date"],
+                    scope="точная пара",
+                    type="confirmed",
+                )
+            )
         validate(rules)
         return rules
     finally:

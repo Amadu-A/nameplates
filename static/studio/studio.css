@@ -174,6 +174,10 @@ summary{cursor:pointer;color:var(--secondary);margin-bottom:8px;font-size:14px}
 .file{flex-wrap:wrap;gap:6px}
 .file .fname{flex:1;min-width:120px}
 .mapping{display:grid;grid-template-columns: minmax(0,1fr) 185px minmax(105px,1fr) 85px;gap:6px;align-items:center;margin-bottom:6px;font-size:13px}
+#form-settings{margin-top:12px}
+#form-settings .reqgrid{margin:10px 0}
+#form-settings textarea,.mapping .drawing-caption input,.mapping .drawing-caption select{max-width:100%;width:100%;margin:4px 0}
+#document-issues details p{font-size:13px;margin:6px 0;overflow-wrap:anywhere}
 .mapping>span{overflow-wrap:anywhere}
 .mapping .drawing-caption,.mapping .existing-stamp{grid-column:2/-1}
 .existing-stamp input{vertical-align:middle;margin-right:6px;accent-color:var(--secondary)}
@@ -202,7 +206,7 @@ dialog::backdrop{background:#15253588}
 dialog textarea{width:100%;resize:vertical;margin:12px 0}
 #protocol-window{max-width:95vw}
 #protocol-window iframe{width:100%;height:74vh;border:0}
-@media(max-width:700px){.mapping{grid-template-columns:1fr 1fr}.card{padding:16px 12px}.card h2{min-height:calc(18px * 1.55)}.profile .pname{flex-wrap:wrap}.layout>*{min-width:0}.nav-links{flex-wrap:nowrap}.nav-link{padding:7px}.profiles{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.mapping{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mapping .drawing-caption,.mapping .existing-stamp{grid-column:1/-1}.mapping>*{min-width:0}.card{padding:16px 12px}.card h2{min-height:calc(18px * 1.55)}.profile .pname{flex-wrap:wrap}.layout>*{min-width:0}.nav-links{flex-wrap:nowrap}.nav-link{padding:7px}.profiles{grid-template-columns:minmax(0,1fr)}}
 }
 body:has(#view-docs:not([hidden])){background:#f5f4f2}
 @media(prefers-reduced-motion:reduce){.studio *{transition:none!important}}

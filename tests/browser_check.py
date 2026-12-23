@@ -344,7 +344,8 @@ def check_context(browser, url, errors):
     exports(False)
     proof.locator("[data-resolve=accept]").click()
     expect(load).to_have_value("8,926")
-    exports(True)
+    exports(False)  # Общий черновик не выпускается даже после проверки.
+    expect(locate("[data-status]")).to_contain_text("Группа ВАП")
     scope.select_option(label="Одна ёмкость")
     confirm_titles("inlet_dn")
     exports(False)

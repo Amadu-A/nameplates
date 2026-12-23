@@ -164,8 +164,8 @@ def check(base, channel):
             fixture = dict(name="Mixed.pdf", mimeType="application/pdf", buffer=mixed.tobytes())
         p("#document-files").set_input_files(fixture)
         expect(p("#btn-run")).to_be_enabled(timeout=60000)
-        p("#mapping details").evaluate("el=>el.open=true")
-        p("#mapping select").nth(1).select_option("drawing")
+        p("#mapping > details").evaluate("el=>el.open=true")
+        p("#mapping select[aria-label^=Назначение]").nth(1).select_option("drawing")
         for key, value in values.items():
             if value:
                 p(f"[data-record={key}]").fill(value)
@@ -176,10 +176,12 @@ def check(base, channel):
         with page.expect_download() as grab:
             p("#downloads .btn-primary").nth(1).click()
         with pymupdf.open(grab.value.path(), filetype="pdf") as doc:
-            assert len(doc) == 5
-            assert [v["page"] + 1 for v in doc[1].get_links()] == [3, 4, 5, 3]
-            assert "HEATING SYSTEM" in doc[2].get_text().upper()
-            assert "Drawing" in doc[4].get_text()
+            assert len(doc) == 6
+            assert "Содержание тома" in doc[1].get_text()
+            assert [v["page"] + 1 for v in doc[1].get_links()] == [4, 5, 6]
+            assert [v["page"] + 1 for v in doc[2].get_links()] == [4]
+            assert "HEATING SYSTEM" in doc[3].get_text().upper()
+            assert "Drawing" in doc[5].get_text()
         p("#discard").click()
         p("#document-files").set_input_files(sample())
         p("#discard").click()

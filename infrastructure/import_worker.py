@@ -26,6 +26,15 @@ def execute(cmd):
         return fragment(path, **cmd["view"])
     with path.open("rb") as f:
         header = f.read(8)
+    if header.lstrip(b"\xef\xbb\xbf \r\n\t").startswith(b"{") or not header.strip():
+        from application.supply import Snapshot
+
+        if path.stat().st_size > 1024 * 1024:
+            raise OverflowError
+        try:
+            return Snapshot(path.read_bytes().removeprefix(b"\xef\xbb\xbf")).document()
+        except ValueError:
+            return dict(error="Проверьте JSON состава поставки, позиции, количество и редакции.")
     if header.startswith(b"%PDF-"):
         return analyze_pdf(path, cmd["limit"])
     if header.startswith((b"\xd0\xcf\x11\xe0", b"PK")):

@@ -27,6 +27,25 @@ def span_for(box, vertical, segments, s):
     return min(eligible)[1] if eligible else None
 
 
+def extension_lines(item, segments, scale):
+    """Ищет перпендикулярные выносные штрихи на обоих концах размера в координатах вида."""
+    j = int(item["vertical"])
+    line = item["line"]
+    ends = []
+    for end in (line[j], line[2 + j]):
+        linked = []
+        for seg in segments:
+            b = seg["box"]
+            if seg["tint"] != "neutral" or (seg["axis"] == "v") == item["vertical"]:
+                continue
+            if abs(end - b[j]) > 5 * scale or seg["length"] < 5 * scale:
+                continue
+            if b[1 - j] - 3 * scale <= line[1 - j] <= b[3 - j] + 3 * scale:
+                linked.append((abs(end - b[j]), -seg["length"], b))
+        ends.append(min(linked)[2] if linked else None)
+    return ends
+
+
 def measure_views(p, words):
     """Относит линии к проекциям по их заголовкам, не сортирует размеры по величине."""
     titles = {}
@@ -120,6 +139,10 @@ def measure_views(p, words):
         results[axis].append(item)
     for axis, items in results.items():
         for item in items:
+            item["extensions"] = extension_lines(item, segs, s)
+            item["projections"] = sorted(
+                {other["view"] for other in items if other["value"] == item["value"]}
+            )
             item["rounded"] = math.ceil(item["value"] / 100) * 100
             item["reason"] = (
                 f"Вид {item['view']}. Проверьте концы размерной линии по раме, без опор и арматуры."

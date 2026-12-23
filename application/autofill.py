@@ -3,6 +3,7 @@
 import re
 from collections import defaultdict
 
+from application.supply import composition
 from domain.observations import (
     FLOW_KEYS,
     dimensions,
@@ -132,6 +133,8 @@ def sources(doc, others, mark, label):
                 status = "context"
             else:
                 continue
+            if label == "ГВС · ВАП" and kind == "heat_load" and aux["role"] == "ТКП":
+                note = "Предварительное ТКП. Нагрузка системы недостоверна для ВАП. Не переносить и не делить между ёмкостями."
             context[kind].append(
                 observation(
                     aux,
@@ -295,6 +298,7 @@ def edition(doc, others, rules):
         unknown=doc["unknown"],
         withheld=doc["withheld"],
         scope=scope,
+        groupOnly=label == "ГВС · ВАП",
         fields=fields,
         flows=flows,
         chosen=chosen,
@@ -322,6 +326,7 @@ def assemble(docs, rules):
     return dict(
         nodes=sorted(nodes.values(), key=lambda n: n["title"]),
         documents=docs,
-        algorithm="22.2.1",
+        algorithm="22.3",
+        positions=composition(docs),
         reference=rules["version"],
     )

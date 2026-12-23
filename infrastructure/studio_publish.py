@@ -18,8 +18,11 @@ from docxcompose.composer import Composer
 from application.documentation import validate_request
 from domain.documentation import LABELS, ROLES, DocumentError
 from infrastructure.import_jobs import read, write
-from infrastructure.studio_inputs import MAX_PAGES, PROFILE, office, text_page
+from infrastructure.studio_forms import composition, page_numbers, parts_map, refresh, volume_table
+from infrastructure.studio_geometry import PT, read_stamp
+from infrastructure.studio_inputs import MAX_PAGES, PILOT, PROFILE, office, text_page
 from infrastructure.studio_rules import BLOCK, NOTICE, Audit, process_paragraphs, process_tables
+from infrastructure.studio_verify import check_registers, verify_body, verify_objects
 from infrastructure.studio_word import (
     bookmark,
     decorate,
@@ -35,7 +38,7 @@ from infrastructure.studio_word import (
 def input_doc(folder, unit, work):
     """Копирует неизменные исходники из изолированной области задания."""
     root = folder / unit["id"].split("_")[0]
-    src = root / "input.docx"
+    src = root / (f"unit-{unit['restored']}.docx" if "restored" in unit else "input.docx")
     if not unit["page"] and unit["role"] != "drawing":
         return Document(src)
     if not unit["page"]:
@@ -67,7 +70,10 @@ def input_doc(folder, unit, work):
             unit["vector"] = (path, page.number)
             unit["shape"] = shape
         else:
-            text_page(page, doc, unit["notes"])
+            clips = []
+            text_page(page, doc, unit["notes"], clips)
+            if clips and not page.rotation:
+                unit["clips"] = (path, page.number, clips)
     return doc
 
 
@@ -237,7 +243,11 @@ def assemble(folder, work, parts, audit):
     """Строит единый редактируемый документ по карте выбранных листов."""
     req = audit.req
     gost, brand = req["gost"], req["brand"]
+    pilot = gost and req.get("standard") == "2026"
     docs = []
+    if pilot and req.get("volumes", "").strip():
+        docs.append(composition(req))
+        audit.add("ПД-13", "Состав ПД", after=docs[0][0]["code"])
     drawings = [u for u in parts if u["role"] == "drawing"]
     need_list = gost and drawings and not any(u["role"] == "register" for u in parts)
     for part in parts:
@@ -280,7 +290,7 @@ def assemble(folder, work, parts, audit):
             continue
         if role == "drawing" and part.get("stamp") and not gost:
             audit.add("ГЧ-03", part["name"], after="Существующий штамп сохранён")
-        if not gost or role != "drawing":
+        if role != "drawing":
             part["stamp"] = False
         if role != "drawing":
             clean(source, audit, part)
@@ -321,6 +331,8 @@ def assemble(folder, work, parts, audit):
             "spec": "Спецификация оборудования, изделий и материалов",
             "drawing": part.get("caption") or Path(part["name"]).stem,
         }.get(role, audit.v.get("section") or ROLES[role])
+        if pilot and role in ("text", "offer", "spec"):
+            part["caption"] = part["entered_caption"] or part["caption"]
         if role == "drawing" and gost and not part["stamp"]:
             if re.match("экспликация", part["caption"], re.I):
                 part["caption"] = ""
@@ -336,28 +348,76 @@ def assemble(folder, work, parts, audit):
         docs.append((part, source))
     audit.finish()
     entries = [b for b in audit.blocks if 1 <= b["level"] <= 3]
-    if gost:
+    no_title = (
+        pilot
+        and len(docs) == 1
+        and docs[0][0].get("standalone")
+        and docs[0][0]["role"] in ("text", "spec", "register")
+    )
+    if gost and not no_title:
         main = Document()
         main.sections[0].page_width, main.sections[0].page_height = Mm(210), Mm(297)
         gallery(main, brand)
         title(main, audit.v)
+        if pilot and audit.v.get("date"):
+            from datetime import datetime
+
+            main.add_paragraph(
+                str(datetime.strptime(audit.v["date"], "%d.%m.%y").year)
+            ).alignment = 1
         prefix = dict(id="title", name="Титул", role="title", caption="Титульный лист")
         docs.insert(0, (prefix, main))
-        if entries or any(u["role"] in ("register", "drawing", "spec") for u, _ in docs):
+        parts_map(docs)
+        if (
+            entries
+            or (pilot and len(docs) > 2)
+            or any(u["role"] in ("register", "drawing", "spec") for u, _ in docs)
+        ):
             contents = Document()
             contents.sections[0].page_width, contents.sections[0].page_height = Mm(210), Mm(297)
             gallery(contents, brand)
-            volume = volume_toc(contents, docs, brand)
+            volume = (
+                volume_table(contents, docs, audit.v)
+                if pilot
+                else volume_toc(contents, docs, brand)
+            )
+            if volume and pilot:
+                audit.add("ТОМ-02", "Содержание тома", after=str(len(volume)) + " документов")
+                if entries:
+                    contents.add_page_break()
             if entries:
                 toc(contents, entries, brand)
             if volume:
                 entries = volume + entries
                 audit.blocks.extend(volume)
-            docs.insert(
-                1, (dict(id="toc", name="Содержание", role="toc", caption="Содержание"), contents)
-            )
+            if volume or entries:
+                caption = (
+                    "Содержание тома " + audit.v.get("volume", "")
+                    if pilot and volume
+                    else "Содержание"
+                )
+                docs.insert(
+                    1,
+                    (
+                        dict(
+                            id="toc",
+                            name=caption,
+                            role="toc",
+                            caption=caption,
+                            code=audit.v.get("code", "") + "-С" if pilot and volume else "",
+                        ),
+                        contents,
+                    ),
+                )
     elif not docs:
         raise DocumentError("Нет материала для оформления.")
+    elif no_title and entries:
+        audit.issue(
+            "ОГЛ-01",
+            "Самостоятельный выпуск",
+            "Выбран выпуск без титула и общего оглавления. Для тома уберите отметку самостоятельного документа.",
+        )
+    parts_map(docs)
     main = docs[0][1]
     sections = []
     body = False
@@ -369,6 +429,10 @@ def assemble(folder, work, parts, audit):
             ratio = min(
                 (sec.page_width.mm - pad) / sec.page_width.mm,
                 (sec.page_height.mm - (3 if pad == 1 else 67)) / sec.page_height.mm,
+            )
+            part["notes"].append(
+                f"Выход {sec.page_width.mm:.1f}×{sec.page_height.mm:.1f} мм, в Word {ratio * 100:.2f} %, PDF "
+                + ("1:1" if pad == 1 else f"{ratio * 100:.2f} %")
             )
             if ratio < 0.99:
                 audit.unit = part
@@ -388,7 +452,7 @@ def assemble(folder, work, parts, audit):
             source.element.body.insert(0, p._p)
             p.paragraph_format.line_spacing = Pt(1)
             p.paragraph_format.space_after = Pt(0)
-        if not body and part["id"] not in ("title", "toc", "reg"):
+        if not body and part["id"] not in ("title", "toc", "reg", "composition"):
             bookmark(p, "StudioBody", 70001)
             body = True
         bookmark(p, "NTUnit" + str(i), 80000 + i)
@@ -406,6 +470,7 @@ def assemble(folder, work, parts, audit):
 def section_styles(doc, sections, audit, count):
     """Отрисовывает колонтитулы один раз, оставляя поля доступными для обновления."""
     first_text = first_stamp = True
+    seen = set()
     for section, part in zip(doc.sections, sections):
         role = part["role"]
         audit.unit = part
@@ -428,7 +493,15 @@ def section_styles(doc, sections, audit, count):
                 audit.issue(
                     "ОСН-07",
                     part["name"],
-                    "Существующий штамп сохранён. Проверьте реквизиты и номер в САПР.",
+                    "Низ справа. Штамп сохранён. Сверьте в САПР. "
+                    + ", ".join(
+                        f"{label} {part.get(a)} → {part.get(b)}"
+                        for a, b, label in [
+                            ("source_code", "code", "Обозначение"),
+                            ("source_sheet", "sheet", "Лист"),
+                        ]
+                        if part.get(a) and part[a] != part.get(b)
+                    ),
                     bool(
                         part.get("source_code")
                         and part["source_code"] != part["code"]
@@ -446,7 +519,10 @@ def section_styles(doc, sections, audit, count):
             first_text,
             count,
             first_stamp,
+            audit,
+            part["id"] not in seen,
         )
+        seen.add(part["id"])
         if role in ("text", "offer"):
             first_text = False
         if role != "title" and audit.req["gost"]:
@@ -468,6 +544,13 @@ def section_styles(doc, sections, audit, count):
                 "Без экспликации",
                 "Рамка",
             ]
+            if part.get("form"):
+                values[5:9] = [
+                    f"Форма {part['form']} по СПДС 5.2" if role != "drawing" else None,
+                    f"Форма {part['form']}" if role == "drawing" else None,
+                    "По первому листу документа",
+                    "По графе 7 документа",
+                ]
             for i, val in enumerate(values, 1):
                 if val is not None:
                     audit.add(f"ОСН-{i:02d}", part["name"], after=val)
@@ -502,7 +585,7 @@ def anchors(result, blocks):
 
 def update(doc, entries, count):
     """Синхронизирует кэш PAGEREF и количество листов в первой надписи."""
-    cache = {b["id"]: b["page"] for b in entries}
+    cache = {b["id"]: b.get("sheet", b["page"]) for b in entries}
     for node in doc.element.body.xpath(".//w:instrText"):
         m = re.match(r"\s*PAGEREF\s+(\w+)", node.text or "")
         if m and m[1] in cache:
@@ -541,6 +624,17 @@ def compact(value):
     return re.sub(r"\s+", "", value.casefold())
 
 
+def verify_mark(mark, expected, audit, physical):
+    """Факт читается только из соответствующей графы, независимо от номера PDF."""
+    if mark["count"] > 1 or not mark["found"] or mark["number"] != expected:
+        detail = (
+            "обнаружен второй штамп"
+            if mark["count"] > 1
+            else f"расчёт {expected or 'пусто'}, прочитано {mark['number'] or 'не удалось проверить'}"
+        )
+        audit.issue("ВЕД-05", f"Страница {physical}", "Сверьте графу 7. " + detail, True)
+
+
 def verify_pdf(result, doc, sections, entries, audit, names, pages):
     """Измеряет геометрию, проверяет надписи и формирует переходы на страницы текущей версии."""
     req = audit.req
@@ -576,10 +670,16 @@ def verify_pdf(result, doc, sections, entries, audit, names, pages):
         page = result[n]
         for old in page.get_links():
             page.delete_link(old)
+        used_boxes = set()
         for b in entries:
             if b["id"] not in targets or b["page"] <= toc_end:
                 continue
             box = locate(page, b["text"])
+            if b.get("volume"):
+                hits = page.search_for(b["text"] + " · стр.") or page.search_for(b["text"])
+                box = next((list(r) for r in hits if round(r.y0) not in used_boxes), [])
+                if box:
+                    used_boxes.add(round(box[1]))
             if not box:
                 continue
             zone = pdf.Rect(box)
@@ -627,10 +727,20 @@ def verify_pdf(result, doc, sections, entries, audit, names, pages):
                 if b["editable"] and (box := locate(page, b["text"])):
                     editable.append(dict(key=b["id"], label="Заголовок", value=b["text"], box=box))
         fmt = None
+        expected_sheet = "—"
+        mark = {}
         stamped = req["gost"] and role != "title" and not part.get("stamp")
         if stamped:
             expected = part.get("code") or audit.v.get("code")
-            if expected and compact(expected) not in compact(content):
+            stamp_text = page.get_text(
+                clip=pdf.Rect(
+                    page.rect.width - 190 * PT,
+                    page.rect.height - 63 * PT,
+                    page.rect.width,
+                    page.rect.height,
+                )
+            )
+            if expected and compact(expected) not in compact(stamp_text):
                 audit.issue(
                     "ОСН-13",
                     f"Страница {physical}",
@@ -638,25 +748,73 @@ def verify_pdf(result, doc, sections, entries, audit, names, pages):
                     True,
                 )
             fmt = re.findall(r"Формат\s+(\S+)", content)
-            if len(fmt) != 1 or "ГИП" not in content or "Листов" not in content:
+            if (
+                len(fmt) != 1
+                or not part.get("form")
+                and ("ГИП" not in content or "Листов" not in content)
+            ):
                 audit.issue(
                     "ОСН-05",
                     f"Страница {physical}",
                     "Сверьте количество и видимость основных надписей.",
                     True,
                 )
-            if len(result) > 1 and not re.search(r"(?m)^\s*" + str(physical) + r"\s*$", content):
-                audit.issue(
-                    "ВЕД-05", f"Страница {physical}", "Не найден печатный номер страницы.", True
+            mark = read_stamp(page)
+            expected_sheet = physical
+            if part.get("form"):
+                expected_sheet = (
+                    None
+                    if part.get("count") == 1
+                    else int(part["sheet"])
+                    if role == "drawing" and part.get("sheet", "").isdigit()
+                    else physical - part.get("offset", 0)
                 )
+            verify_mark(mark, expected_sheet, audit, physical)
+            if (
+                part.get("form")
+                and physical == part.get("start")
+                and part["first"]
+                and mark["total"] != part["count"]
+            ):
+                audit.issue(
+                    "ОСН-08",
+                    f"Страница {physical}",
+                    f"Листов в надписи {mark['total'] or 'не прочитано'}, расчёт {part['count']}.",
+                    True,
+                )
+        if role not in ("title", "toc", "composition", "register", "drawing"):
+            form = part.get("form") if start == i else 6 if part.get("form") else None
+            verify_body(page, part, page_blocks, audit, form)
+        if role != "drawing" and part.get("clips"):
+            path, idx, clips = part["clips"]
+            images = page.get_image_info()
+            for dimensions, box in list(clips):
+                hit = next((m for m in images if (m["width"], m["height"]) == dimensions), None)
+                if hit:
+                    with pdf.open(path) as source:
+                        area = pdf.Rect(hit["bbox"])
+                        page.draw_rect(area, color=None, fill=(1, 1, 1), overlay=True)
+                        page.show_pdf_page(area, source, idx, clip=pdf.Rect(box))
+                    clips.remove((dimensions, box))
+                    images.remove(hit)
         if role == "drawing" and part.get("vector"):
             path, idx = part["vector"]
             with pdf.open(path) as orig:
                 images = page.get_image_info(xrefs=True)
-                if len(images) == 1 and images[0]["xref"] and not orig[idx].rotation:
+                if len(images) == 1 and images[0]["xref"]:
+                    if orig[idx].rotation:
+                        orig[idx].remove_rotation()
                     bbox = pdf.Rect(images[0]["bbox"])
-                    page.delete_image(images[0]["xref"])
-                    page.show_pdf_page(bbox, orig, idx, keep_proportion=True)
+                    # Одинаковые рисунки могут иметь общий xref на разных страницах.
+                    page.draw_rect(bbox, color=None, fill=(1, 1, 1), overlay=True)
+                    page.show_pdf_page(
+                        bbox if stamped else page.rect, orig, idx, keep_proportion=True
+                    )
+                    if part.get("stamp"):
+                        mark = read_stamp(page)
+                        if part.get("sheet", "").isdigit() and req["gost"]:
+                            expected_sheet = int(part["sheet"])
+                            verify_mark(mark, expected_sheet, audit, physical)
                 else:
                     audit.issue(
                         "ГЧ-02",
@@ -700,12 +858,30 @@ def verify_pdf(result, doc, sections, entries, audit, names, pages):
                 caption=part["caption"],
                 width=page.rect.width,
                 height=page.rect.height,
-                stamp=physical if stamped and fmt else "исходный" if part.get("stamp") else "—",
+                stamp=mark.get("number")
+                or (
+                    "пусто"
+                    if mark.get("found") and expected_sheet is None
+                    else "не удалось проверить"
+                    if stamped or part.get("stamp")
+                    else "—"
+                ),
+                expected=expected_sheet if expected_sheet is not None else "пусто",
+                stampBox=mark.get("box", []),
+                registered="—",
                 toc=[b["text"] for b in entries if b["page"] == physical],
                 blocks=editable,
             )
         )
     audit.unit = {}
+    for unit in {p["id"]: p for p in sections}.values():
+        if unit.get("clips") and unit["clips"][2]:
+            audit.issue(
+                "СВЕРКА-01",
+                unit["name"],
+                "Нужна сверка растровой копии рисунка. Для точного переноса выберите графический лист.",
+                True,
+            )
     # Проверяем видимый текст на соседних страницах, независимо от меток OOXML.
     plain = [compact(v).replace("\u00ad", "") for v in pages]
     for b in audit.blocks:
@@ -762,6 +938,8 @@ def verify_pdf(result, doc, sections, entries, audit, names, pages):
             item["place"] = sources.get(item["unit"], "") + " · " + item["place"]
         page = next((s["page"] for s in summary if s["unit"] == item.get("unit")), 1)
         item["page"] = block["page"] if block else page
+    audit.objects = verify_objects(doc, result, summary, audit)
+    check_registers(result, summary, sections, audit)
     return summary, sorted(pdf_fonts)
 
 
@@ -802,7 +980,9 @@ def protocol(out, data):
                 "Обозначение",
                 "Стр. источника",
                 "Лист до / после",
+                "Расчёт",
                 "Штамп",
+                "Ведомость",
                 "Содержание",
                 "Размер, мм",
             ]
@@ -817,7 +997,9 @@ def protocol(out, data):
                     s["code"],
                     s["original"] or "—",
                     str(s["sheet"]) + " / " + str(s["sheetNow"]),
+                    s.get("expected", "—"),
                     s["stamp"],
+                    s.get("registered", "—"),
                     ", ".join(s["toc"]),
                     f"{s['width'] * 25.4 / 72:.0f} × {s['height'] * 25.4 / 72:.0f}",
                 ]
@@ -825,7 +1007,7 @@ def protocol(out, data):
         )
     result.append(
         "</table><h2>Изменения и замечания</h2><table>"
-        + row(["Код", "Автор", "Стр.", "Место", "Было", "Стало", "Основание", "Статус"])
+        + row(["Код", "Автор", "Стр.", "Место", "Было", "Стало", "Основание", "Профиль", "Статус"])
     )
     for item in data["items"]:
         result.append(
@@ -840,6 +1022,7 @@ def protocol(out, data):
                         "before",
                         "after",
                         "reason",
+                        "basis",
                         "level",
                     )
                 ]
@@ -861,8 +1044,13 @@ def publish(folder, out, progress):
         parts, [next(u for u in meta["units"] if u["id"] == part["id"]) for part in parts]
     ):
         part.update(source_code=original["code"], source_sheet=original["sheet"])
+        if not part.get("caption") and original.get("caption"):
+            part["caption"] = original["caption"]
         if part["role"] != "drawing":
-            part["code"] = ""
+            if req.get("standard") != "2026" or part["code"] == part["source_code"] == next(
+                (f["value"] for f in meta["fields"] if f["key"] == "code"), ""
+            ):
+                part["code"] = ""
         elif part.get("existing_stamp"):
             part["stamp"] = True
     audit = Audit(req)
@@ -879,8 +1067,32 @@ def publish(folder, out, progress):
             variables = xml("docVars")
             setting.append(variables)
         for node in variables.findall(qn("w:docVar")):
-            if node.get(qn("w:name")) == "StudioRecords":
+            if node.get(qn("w:name")) in ("StudioRecords", "StudioMap"):
                 variables.remove(node)
+        variables.append(
+            xml(
+                "docVar",
+                name="StudioMap",
+                val=json.dumps(
+                    [
+                        {
+                            k: p.get(k)
+                            for k in (
+                                "id",
+                                "role",
+                                "page",
+                                "source_sheet",
+                                "code",
+                                "sheet",
+                                "caption",
+                            )
+                        }
+                        for p in parts
+                    ],
+                    ensure_ascii=False,
+                ),
+            )
+        )
         variables.append(
             xml("docVar", name="StudioRecords", val=json.dumps(req["values"], ensure_ascii=False))
         )
@@ -900,9 +1112,21 @@ def publish(folder, out, progress):
             if not 0 < len(result) <= MAX_PAGES:
                 raise DocumentError("Превышено допустимое число страниц.")
             names, pages = anchors(result, audit.blocks)
-            current = (len(result), [b["page"] for b in entries])
+            current = (
+                len(result),
+                [b["page"] for b in entries],
+                {k: v.get("page") for k, v in names.items() if k.startswith("NTUnit")},
+            )
             if current == last:
                 break
+            if req.get("standard") == "2026" and req["gost"]:
+                if page_numbers(sections, names, len(result)):
+                    refresh(doc, sections, audit)
+                    offsets = {u["id"]: u.get("offset", 0) for u in sections}
+                    for b in entries:
+                        b["sheet"] = b["page"] - offsets[b["unit"]]
+                else:
+                    audit.issue("ВЕД-05", "Границы", "Не удалось измерить начало документа.", True)
             update(doc, entries, len(result))
             last = current
     else:
@@ -913,7 +1137,7 @@ def publish(folder, out, progress):
         result.save(out / "document.pdf", garbage=4, deflate=True)
     path.unlink()
     with pdf.open(out / "document.pdf") as delivered:
-        if req["gost"] and entries:
+        if req["gost"] and entries and any(u["role"] == "toc" for u in sections):
             printed = Counter(
                 link.get("page", -1) + 1
                 for i, page in enumerate(delivered)
@@ -935,13 +1159,24 @@ def publish(folder, out, progress):
             page.get_pixmap(matrix=pdf.Matrix(scale, scale)).save(out / f"{i + 1}.png")
     errors = [x for x in audit.items if x["level"] == BLOCK]
     report = dict(
-        version="Студия " + PROFILE["version"] + " · версия " + str(req["revision"]),
+        version="Студия "
+        + (PILOT["revision"] if req.get("standard") == "2026" else PROFILE["version"])
+        + " · версия "
+        + str(req["revision"]),
         status="Выпуск заблокирован" if errors else "Оформлено",
         profile="ГОСТ "
         + ("вкл." if req["gost"] else "выкл.")
         + " · Нео-Терм "
         + ("вкл." if req["brand"] else "выкл."),
-        standards=(", ".join(PROFILE["standards"]) + ". " + PROFILE["approval"])
+        standards=(
+            ", ".join(
+                PILOT["editions"].values()
+                if req.get("standard") == "2026"
+                else PROFILE["standards"]
+            )
+            + ". "
+            + PROFILE["approval"]
+        )
         if req["gost"]
         else "Без добавления форм",
         engine=subprocess.check_output(["soffice", "--version"], text=True, timeout=10).strip(),
@@ -949,6 +1184,8 @@ def publish(folder, out, progress):
         inputs=", ".join(dict.fromkeys(u["name"] for u in parts)),
         directory="Справочник " + (meta["directory"] or "не подключён") + " " + meta["project"],
         timing=f"Оформление {time.monotonic() - started:.1f} с. Проходов {attempt}.",
+        outline=audit.outline,
+        objects=audit.objects,
         items=audit.items,
         pages=summary,
     )
@@ -958,6 +1195,7 @@ def publish(folder, out, progress):
         out / "result.json",
         dict(
             pages=summary,
+            outline=audit.outline,
             issues=[x for x in audit.items if x["level"] in (BLOCK, NOTICE)],
             blocked=bool(errors),
             pdf=req["pdf"],

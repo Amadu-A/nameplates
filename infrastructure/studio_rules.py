@@ -9,6 +9,8 @@ from docx.enum.text import WD_TAB_ALIGNMENT
 from docx.shared import Mm, Pt
 
 from domain.documentation import (
+    COLUMNS,
+    FORM,
     STANDARD,
     TITLE,
     heading,
@@ -16,11 +18,13 @@ from domain.documentation import (
     normalize,
     sheet_issues,
 )
+from domain.regulations import outline, registry
 from infrastructure.import_jobs import read
-from infrastructure.studio_inputs import ASSETS, PROFILE
+from infrastructure.studio_inputs import ASSETS, PILOT, PROFILE
 from infrastructure.studio_word import HEADINGS, NT, bookmark, borders, field, numbering, put
 
 RULES = read(ASSETS / "rules.json")
+REGISTRY = registry(PILOT, RULES)
 BLOCK = "блокирует выпуск"
 NOTICE = "проверить"
 
@@ -43,6 +47,7 @@ class Audit:
         self.refs = {}
         self.paragraphs = []
         self.specs = 0
+        self.outline = []
 
     def add(self, code, place, before="", after="", reason="", level="оформлено", block=""):
         """Одно наблюдение с местом, старым и новым значением и основанием."""
@@ -50,6 +55,9 @@ class Audit:
             dict(
                 code=code,
                 place=place,
+                basis=REGISTRY[code]["edition"] + " · " + REGISTRY[code]["clause"]
+                if code in REGISTRY and self.req.get("standard") == "2026"
+                else "",
                 before=str(before),
                 after=str(after),
                 reason=reason or RULES.get(code, ""),
@@ -85,7 +93,14 @@ class Audit:
         self.unit = {}
         if not self.req["gost"]:
             return
+        standalone = (
+            len(parts) == 1
+            and parts[0].get("standalone")
+            and parts[0]["role"] in ("text", "spec", "register")
+        )
         for f in meta["fields"]:
+            if standalone and f["key"] in ("agreed", "agreeOrg", "agreeDate", "sro", "volume"):
+                continue
             value = self.v.get(f["key"], "").strip()
             if (f["required"] or len(f["options"]) > 1) and not value:
                 self.issue(
@@ -130,6 +145,8 @@ class Audit:
             self.issue(
                 "ОСН-13", "Стадия", "Уточните вид документации или отключите формы ГОСТ.", True
             )
+        if standalone:
+            return
         for code, value in enumerate(
             [
                 "реквизиты титула",
@@ -198,6 +215,24 @@ class Audit:
         self.unit = {}
         if not self.req["gost"]:
             return
+        if self.req.get("standard") == "2026":
+            self.outline = outline(
+                PILOT,
+                self.req.get("objectType", "auto"),
+                self.v,
+                [b["text"] for b in self.blocks if b["level"]]
+                + [self.v.get("section", "")]
+                + [u.get("caption", "") for u in self.req.get("units", [])],
+            )
+            for item in self.outline:
+                self.add(
+                    "ПД-87",
+                    item["key"],
+                    item["evidence"],
+                    item["status"],
+                    item["basis"],
+                    NOTICE if item["status"].startswith(("решение", "пропущено")) else "сверка",
+                )
         if not self.norms["list"]:
             self.issue(
                 "СНД-01", "Перечень СНД", "Проверьте состав ссылочных нормативных документов."
@@ -245,7 +280,7 @@ class Audit:
     def record(self, p, key, location, level=0):
         """Фиксирует логический блок, а не позицию текста на растровой странице."""
         editable = simple(p) and len(p.text) < 4000
-        if editable and key in self.req["edits"]:
+        if editable and key in self.req["edits"] and not key.startswith("NTU"):
             replace(p, self.req["edits"][key])
         if not p.text.strip():
             return
@@ -308,7 +343,7 @@ def put_marker(tag, name, index):
 def simple(p):
     """Исключает формулы, поля, рисунки и ссылки из прямой перезаписи."""
     return not p._p.xpath(
-        ".//w:fldChar|.//w:instrText|.//w:drawing|.//w:pict|.//w:hyperlink|.//m:oMath|.//w:br|.//w:footnoteReference|.//w:object|.//w:sdt"
+        ".//w:vertAlign|.//w:fldSimple|.//w:fldChar|.//w:instrText|.//w:drawing|.//w:pict|.//w:hyperlink|.//m:oMath|.//w:br|.//w:footnoteReference|.//w:object|.//w:sdt"
     )
 
 
@@ -364,6 +399,8 @@ def process_paragraphs(doc, audit, brand, gost):
         key = prefix + "B" + str(i)
         audit.current = key
         location = f"Абзац {i + 1}"
+        if key in audit.req["edits"] and simple(p):
+            replace(p, audit.req["edits"][key])
         value = p.text.strip()
         if not value:
             if gost and p._p.xpath(".//m:oMath"):
@@ -386,7 +423,7 @@ def process_paragraphs(doc, audit, brand, gost):
         elif level:
             mode = "list" if "ссылочные нормативные документы" in value.lower() else "body"
         is_list = re.match(r"^[-•–]\s+", value)
-        caption = re.match(r"(?i)^таблица\s+([\d.]+)\s*[-–—:]\s*", value)
+        caption = re.match(r"(?i)^т\s*а\s*б\s*л\s*и\s*ц\s*а\s+([\d.]+)\s*[-–—:]\s*", value)
         if gost:
             audit.findings(value, mode, location, level)
         if not brand and not gost:
@@ -425,7 +462,9 @@ def process_paragraphs(doc, audit, brand, gost):
         if simple(p):
             updated = value
             if gost:
-                for code, prev, new in normalize(updated):
+                for code, prev, new in normalize(
+                    updated, context="figure" if re.match(r"(?i)рисунок\s", value) else "body"
+                ):
                     audit.add(code, location, prev, new)
                     updated = new
                 if level:
@@ -440,8 +479,9 @@ def process_paragraphs(doc, audit, brand, gost):
                     updated = (
                         "Т а б л и ц а " + caption[1].rstrip(".") + " — " + updated[caption.end() :]
                     )
-                    for code in ["ТАБ-01", "ТАБ-02"]:
-                        audit.add(code, location, value, updated)
+                    if updated != value:
+                        for code in ["ТАБ-01", "ТАБ-02"]:
+                            audit.add(code, location, value, updated)
                 if updated.lower().startswith("где:"):
                     updated = "где" + updated[4:]
                     audit.add("ТЕК-08", location, value, updated)
@@ -504,6 +544,58 @@ def remove_numbering(p):
         node.getparent().remove(node)
 
 
+def repair_spec(table, audit, place):
+    """Перемещает целиком ячейки и колонки только однозначной прямоугольной сетки."""
+    count = len(table.columns)
+    if not count or any(
+        len(row._tr.tc_lst) != count or row._tr.xpath(".//w:gridSpan|.//w:vMerge")
+        for row in table.rows
+    ):
+        return False
+    mapping = {}
+    original = [cell.text for cell in table.rows[0].cells]
+    for i, text in enumerate(original):
+        found = [
+            n
+            for n, pattern in enumerate(COLUMNS)
+            if re.search(pattern, re.sub(r"[\W_]+", "", text.lower()))
+        ]
+        if len(found) > 1 or (found and found[0] in mapping):
+            return False
+        if found:
+            mapping[found[0]] = i
+    if len(mapping) < 3:
+        return False
+    missing = set(range(9)) - mapping.keys()
+    for i in sorted(missing):
+        col = table.add_column(Mm(15))
+        mapping[i] = len(table.columns) - 1
+        col.cells[0].text = FORM[i]
+    order = [mapping[i] for i in range(9)] + [i for i in range(count) if i not in mapping.values()]
+    grid = table._tbl.tblGrid
+    cols = list(grid.gridCol_lst)
+    for i in order:
+        grid.append(cols[i])
+    for row in table.rows:
+        cells = row._tr.tc_lst
+        for i in order:
+            row._tr.append(cells[i])
+    audit.add(
+        "СПЕЦ-01",
+        place,
+        " · ".join(original),
+        " · ".join(c.text for c in table.rows[0].cells),
+        "Изменение структуры подтверждено. Исходные столбцы сохранены.",
+    )
+    if missing:
+        audit.issue(
+            "СПЕЦ-01",
+            place,
+            "Заполните новые графы или подтвердите отсутствие значений в исходном документе.",
+        )
+    return True
+
+
 def process_tables(doc, audit, brand, gost):
     """Оформляет в том числе вложенные и составные заголовки таблиц."""
     from docx.table import Table, _Cell
@@ -537,9 +629,22 @@ def process_tables(doc, audit, brand, gost):
         spec = gost and (
             TITLE.match(caption) or (audit.unit["role"] == "spec" and (i == 0 or "поз" in head))
         )
+        header_rows = 1
         if spec:
             audit.specs += 1
-            missing = missing_columns(first)
+            for n in range(1, len(first) + 1):
+                if not missing_columns(first[:n]):
+                    header_rows = n
+                    break
+            missing = missing_columns(first[:header_rows])
+            if missing and audit.req.get("repairSpec") and repair_spec(table, audit, place):
+                missing = missing_columns([[c.text for c in table.rows[0].cells]])
+            if len(table.columns) > 9:
+                audit.issue(
+                    "СПЕЦ-01",
+                    place,
+                    "Сверх девяти граф есть дополнительные. Проверьте основание для исключения.",
+                )
             if missing:
                 audit.issue("СПЕЦ-01", place, "Добавьте графы формы 1: " + ", ".join(missing), True)
             else:
@@ -571,9 +676,20 @@ def process_tables(doc, audit, brand, gost):
                 row.height = Mm(6)
             props = row._tr.get_or_add_trPr()
             put(props, "cantSplit")
-            header = j == 0 or (j < 3 and bool(row._tr.xpath("./w:trPr/w:tblHeader")))
+            header = j < header_rows or (j < 3 and bool(row._tr.xpath("./w:trPr/w:tblHeader")))
             if header:
                 put(props, "tblHeader")
+            elif spec and len(row._tr.tc_lst) >= 5:
+                labels = [_Cell(cell, table).text for cell in row._tr.tc_lst]
+                if re.match(r"поз", labels[0], re.I) and "наименован" in " ".join(labels).lower():
+                    header = True
+                    if missing_columns([labels]):
+                        audit.issue(
+                            "СПЕЦ-01",
+                            f"{place}, строка {j + 1}",
+                            "Повторная головка не соответствует форме 1.",
+                            True,
+                        )
             cols = row._tr.tc_lst
             for k, tc in enumerate(cols):
                 cell = _Cell(tc, table)
@@ -649,7 +765,7 @@ def process_tables(doc, audit, brand, gost):
                             )
                         if re.fullmatch(r"\d+,\d+", value):
                             decimals[k].add(len(value.partition(",")[2]))
-                        for code, prior, new in normalize(updated):
+                        for code, prior, new in normalize(updated, context="table"):
                             audit.add(code, location, prior, new)
                             updated = new
                         if updated != value:

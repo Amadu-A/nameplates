@@ -5,6 +5,7 @@ from collections import Counter
 
 import pymupdf as pdf
 
+from application.supply import flat_positions, positions
 from infrastructure.connections import extract
 from infrastructure.drawing import box_union, geometry, wordlist
 from infrastructure.pages import is_scheme
@@ -44,10 +45,19 @@ def supporting(words, page):
     """Извлекает строки таблицы комплектации, групповые нагрузки и графики ТКП."""
     rows = []
     for ev, m in match_words(
-        words, r"\b(\d+)\s+(Модул\w+(?:\s+[\w()-]+){1,13}?)\s+(" + MARK.pattern + r")\s+\d+\s+шт"
+        words,
+        r"\b(\d+)\s+(Модул\w+(?:\s+[\w()-]+){1,13}?)\s+(" + MARK.pattern + r")\s+([1-9]\d?)\s+шт",
     ):
         rows.append(
-            dict(**ev, page=page, kind="product", position=m[1], description=m[2], mark=m[3])
+            dict(
+                **ev,
+                page=page,
+                kind="product",
+                position=m[1],
+                description=m[2],
+                mark=m[3],
+                quantity=int(m[4]),
+            )
         )
     for ev, m in match_words(
         words, r"Q\s*(СО|СВ|ГВС)\s*(max|ср\.?)\s*=\s*(" + NUMBER + r")\s*Гкал/ч"
@@ -143,6 +153,8 @@ def analyze_pdf(path, limit):
         media = []
         views = []
         catalogue = []
+        supply = []
+        title = ""
         marks = []
         clues = []
         raster = []
@@ -156,6 +168,23 @@ def analyze_pdf(path, limit):
             text = " ".join(t for b, t in words)
             w, h = p.rect.width, p.rect.height
             sheet = sheet_number(words, w, h)
+            if n == 1:
+                title = text[:1000]
+            if (
+                re.search(r"кол[-.\s]*(?:во|иче)", text, re.I)
+                and re.search("наименован", text, re.I)
+                and (re.search("договор|поставк|заказ|спецификац", title + " " + text[:500], re.I))
+                and len(p.get_cdrawings()) < 1800
+            ):
+                tables = p.find_tables(strategy="lines_strict").tables
+                if not tables and "договор" in title.lower():
+                    tables = p.find_tables(strategy="text").tables
+                for tab in tables[:25]:
+                    supply.extend(
+                        positions(
+                            tab.extract(), title + " " + text[:800], page=n, box=list(tab.bbox)
+                        )
+                    )
             role = "прочее"
             method = is_scheme(p, words)
             stamp_words = [
@@ -289,6 +318,7 @@ def analyze_pdf(path, limit):
             dimensions=dimensions,
             media=[m for m in media if m["stamp"] == code],
             catalogue=catalogue,
+            positions=supply[:100] if role != "РД" else [],
         )
 
 
@@ -304,6 +334,13 @@ def analyze_word(path):
         facts=[],
         withheld=bool(re.search(r"\bне\s+выдан[оаы]?\b", text, re.I)),
     )
+    data["positions"] = flat_positions(body, text[:2000]) if data["format"] == "DOC" else []
+    if data["format"] == "DOCX":
+        from infrastructure.word import table_rows
+
+        for index, rows in enumerate(table_rows(path), 1):
+            data["positions"].extend(positions(rows, text[:2000], table=index))
+        data["positions"] = data["positions"][:100]
     if not survey:
         return data
     for j, (n, t) in enumerate(body):
@@ -337,7 +374,7 @@ def analyze_word(path):
     return data
 
 
-def fragment(path, n, box, full):
+def fragment(path, n, box, full, traces=()):
     """Возвращает ограниченную растровую копию без активных объектов PDF."""
     with pdf.open(path, filetype="pdf") as d:
         page = d[n - 1]
@@ -361,6 +398,14 @@ def fragment(path, n, box, full):
             outline="#e1710a",
             width=3,
         )
+        for index, line in enumerate(traces):
+            pts = tuple(
+                (max(-10000, min(10000, v)) - clip[j % 2]) * scale for j, v in enumerate(line)
+            )
+            draw = ImageDraw.Draw(im)
+            draw.line(pts, fill="#0b678b" if index else "#df3126", width=4)
+            for x1, y1 in (pts[:2], pts[2:]):
+                draw.ellipse((x1 - 5, y1 - 5, x1 + 5, y1 + 5), outline="#0b678b", width=3)
         f = BytesIO()
         im.save(f, format="PNG")
         return f.getvalue()

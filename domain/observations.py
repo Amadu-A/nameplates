@@ -83,7 +83,7 @@ def diameters(doc, page, line, rules):
     out = []
     pipe = (line.get("parameters") or {}).get("pipe")
     if explicit := line.get("DN"):
-        check = bool(len(line["nearby_DN"]) > 1 or "соседняя" in explicit["basis"])
+        check = bool(len(line.get("nearby_DN", [])) > 1 or "соседняя" in explicit["basis"])
         out.append(
             observation(
                 doc,
@@ -94,7 +94,11 @@ def diameters(doc, page, line, rules):
                 page=page,
                 role="подача",
                 method="выноска",
-                status="review" if check else "auto",
+                status="context"
+                if "соседняя" in explicit["basis"]
+                else "review"
+                if check
+                else "auto",
             )
         )
     for item in line.get("callouts", []):
@@ -114,8 +118,9 @@ def diameters(doc, page, line, rules):
     direct = [v for v in out if v["status"] != "context"]
     if pipe:
         for rule in rules["rules"]:
-            if str(rule["od"]) != number(pipe["OD"]) or (
-                rule["wall"] is not None and number(rule["wall"]) != number(pipe["wall"])
+            if number(rule["od"]) != number(pipe["OD"]) or (
+                rule["wall"] is not None
+                and (not pipe.get("wall") or number(rule["wall"]) != number(pipe["wall"]))
             ):
                 continue
             if (
@@ -159,6 +164,7 @@ def diameters(doc, page, line, rules):
                 status="context",
             )
         )
+    direct.sort(key=lambda item: item["status"] != "auto")
     if direct:
         if any(o["method"] == "справочник" and o["value"] != direct[0]["value"] for o in out):
             for item in direct:
@@ -176,9 +182,40 @@ def diameters(doc, page, line, rules):
     return resolution
 
 
+def modes_for(doc, page, supply, back):
+    """Соединяет три столбца по ключу режима, включая источник каждой цифры."""
+    order = {"от.": "Отопительный", "м.от.": "Межотопительный"}
+    groups = {m: dict(id=m, label=name, items={}, sources={}) for m, name in order.items()}
+    for key, flow, col in (
+        ("heat_load", supply, "Q"),
+        ("temp_supply", supply, "T"),
+        ("temp_return", back, "T"),
+    ):
+        values = (flow.get("parameters") or {}).get(col, [])
+        if len(values) != 2 or len({v["unit"] for v in values}) != 1:
+            return []
+        for v in values:
+            mode = (v.get("regime") or "").lower()
+            if mode not in groups or key in groups[mode]["items"]:
+                return []
+            groups[mode]["items"][key] = v
+            groups[mode]["sources"][key] = observation(
+                doc,
+                key,
+                v,
+                number(v["value"]),
+                order[mode],
+                page=page,
+                unit=v["unit"],
+                method="режим РД",
+            )
+    return list(groups.values())
+
+
 def pair_fields(doc, page, supply, back, rules):
     """Связывает две линии. Возврат, ответвления и групповая нагрузка разделены."""
     result = {}
+    schedules = modes_for(doc, page, supply, back)
     for key, side, kind in [
         ("heat_load", supply, "Q"),
         ("temp_supply", supply, "T"),
@@ -188,6 +225,30 @@ def pair_fields(doc, page, supply, back, rules):
         items = (side.get("parameters") or {}).get(kind, [])
         result[key] = field()
         if not items:
+            continue
+        if schedules:
+            items = [m["items"][key] for m in schedules]
+        elif any(
+            len((flow.get("parameters") or {}).get(param, [])) > 1
+            for flow, param in [(supply, "Q"), (supply, "T"), (back, "T")]
+        ):
+            result[key] = field(
+                [
+                    observation(
+                        doc,
+                        key,
+                        q,
+                        number(q["value"]),
+                        "Режимы не сопоставлены. Выберите значение после сверки.",
+                        page=page,
+                        role=side_role,
+                        status="review",
+                        unit=q["unit"],
+                    )
+                    for q in items
+                ],
+                choose=False,
+            )
             continue
         units = {q["unit"] for q in items}
         modes = [q["regime"] for q in items]
@@ -234,8 +295,15 @@ def pair_fields(doc, page, supply, back, rules):
                 )
             ]
         )
+    if schedules:
+        for sched in schedules:
+            sched.pop("items")
+        for key in ("heat_load", "temp_supply", "temp_return"):
+            result[key]["modes"] = schedules
     heat = result["heat_load"]
     returned = (back.get("parameters") or {}).get("Q", [])
+    if schedules and returned:
+        returned = sorted(returned, key=lambda r: r["regime"] != "от.")
     if returned and heat["source"]:
         units = {q["unit"] for q in returned}
         baseline = heat["source"]
@@ -260,7 +328,7 @@ def pair_fields(doc, page, supply, back, rules):
     if hot and cold and hot["regimes"] != cold["regimes"]:
         for key in ["temp_supply", "temp_return"]:
             result[key] = field(result[key]["options"], choose=False)
-    if pipe := (supply.get("parameters") or {}).get("pipe"):
+    if (pipe := (supply.get("parameters") or {}).get("pipe")) and pipe.get("wall"):
         result["pipe"] = field(
             [
                 observation(
@@ -298,7 +366,12 @@ def dimensions(doc):
                 method="отметки" if q.get("marks") else "размерная линия",
             )
             ev.update(
-                before_rounding=q["value"], dimension_line=q.get("line"), marks=q.get("marks")
+                before_rounding=q["value"],
+                dimension_line=q.get("line"),
+                marks=q.get("marks"),
+                extensions=q.get("extensions"),
+                projections=q.get("projections"),
+                view=q.get("view"),
             )
             if q.get("context"):
                 ev.update(status="context", reason="Промежуточная отметка. " + ev["reason"])
