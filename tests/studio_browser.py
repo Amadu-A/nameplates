@@ -81,6 +81,9 @@ def check(base, channel):
         expect(p("#btn-run")).to_be_enabled(timeout=60000)
         expect(p("[data-record=code]")).to_have_value("УЧ-02-ТМ")
         expect(p(".req.miss")).to_have_count(0)
+        values = p("[data-record]").evaluate_all(
+            "nodes=>Object.fromEntries(nodes.map(n=>[n.dataset.record,n.value]))"
+        )
         p("#tab-shields").click()
         expect(p("#designation")).to_have_value("Сохранить при переключении")
         p("#tab-docs").click()
@@ -125,6 +128,34 @@ def check(base, channel):
         p("#downloads .btn-ghost").last.click()
         expect(p("#protocol-window")).to_be_visible()
         p("#close-report").click()
+        p("#discard").click()
+        with pymupdf.open() as mixed:
+            text = mixed.new_page()
+            text.insert_text((50, 80), "1 Heating system")
+            text.insert_text((50, 130), "Control group 01")
+            drawing = mixed.new_page(width=842, height=595)
+            drawing.draw_rect((25, 25, 820, 570))
+            drawing.draw_line((50, 80), (330, 80))
+            drawing.insert_text((50, 70), "Drawing")
+            fixture = dict(name="Mixed.pdf", mimeType="application/pdf", buffer=mixed.tobytes())
+        p("#document-files").set_input_files(fixture)
+        expect(p("#btn-run")).to_be_enabled(timeout=60000)
+        p("#mapping details").evaluate("el=>el.open=true")
+        p("#mapping select").nth(1).select_option("drawing")
+        for key, value in values.items():
+            if value:
+                p(f"[data-record={key}]").fill(value)
+        p("#btn-run").click()
+        expect(p("#preview")).to_be_visible(timeout=90000)
+        expect(p("#accept")).to_be_enabled()
+        p("#accept").click()
+        with page.expect_download() as grab:
+            p("#downloads .btn-primary").nth(1).click()
+        with pymupdf.open(grab.value.path(), filetype="pdf") as doc:
+            assert len(doc) == 5
+            assert [v["page"] + 1 for v in doc[1].get_links()] == [3, 4, 5, 3]
+            assert "HEATING SYSTEM" in doc[2].get_text().upper()
+            assert "Drawing" in doc[4].get_text()
         p("#discard").click()
         p("#document-files").set_input_files(sample())
         p("#discard").click()

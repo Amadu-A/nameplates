@@ -479,9 +479,12 @@ def anchors(result, blocks):
     """Читает экспортированные назначения и сверяет их с видимым текстом."""
     names = result.resolve_names()
     pages = [page.get_text() for page in result]
-    last = 0
+    # Writer кодирует подчёркивание имени как 5F. При потере закладки нельзя
+    # подменять заголовок его же вхождением в содержании или на титуле.
+    last = max(0, names.get("StudioBody", {}).get("page", 0))
     for b in blocks:
-        pos = names.get(b["id"], {}).get("page", -1)
+        dest = names.get(b["id"]) or names.get(b["id"].replace("_", "5F"), {})
+        pos = dest.get("page", -1)
         if pos < 0:
             needle = " ".join(b["text"].lower().split())[:45]
             pos = next(
@@ -574,7 +577,7 @@ def verify_pdf(result, doc, sections, entries, audit, names, pages):
         for old in page.get_links():
             page.delete_link(old)
         for b in entries:
-            if b["id"] not in targets:
+            if b["id"] not in targets or b["page"] <= toc_end:
                 continue
             box = locate(page, b["text"])
             if not box:
@@ -910,6 +913,23 @@ def publish(folder, out, progress):
         result.save(out / "document.pdf", garbage=4, deflate=True)
     path.unlink()
     with pdf.open(out / "document.pdf") as delivered:
+        if req["gost"] and entries:
+            printed = Counter(
+                link.get("page", -1) + 1
+                for i, page in enumerate(delivered)
+                if summary[i]["role"] == "toc"
+                for link in page.get_links()
+            )
+            if printed != Counter(b["page"] for b in entries):
+                audit.issue(
+                    "ОГЛ-03",
+                    "Содержание",
+                    "Переходы в итоговом PDF расходятся с целевыми страницами.",
+                    True,
+                )
+                audit.items[-1]["page"] = next(
+                    (s["page"] for s in summary if s["role"] == "toc"), 1
+                )
         for i, page in enumerate(delivered):
             scale = min(3, 1850 / max(page.rect.width, page.rect.height))
             page.get_pixmap(matrix=pdf.Matrix(scale, scale)).save(out / f"{i + 1}.png")

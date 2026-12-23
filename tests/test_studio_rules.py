@@ -10,7 +10,7 @@ from app import app
 from application.documentation import metadata
 from domain.documentation import FORM, LABELS, SIGNERS
 from infrastructure.studio_inputs import PROFILE, LocalDirectory
-from infrastructure.studio_publish import register, section_styles, update, volume_toc
+from infrastructure.studio_publish import anchors, register, section_styles, update, volume_toc
 from infrastructure.studio_rules import RULES, Audit, process_paragraphs, process_tables
 from infrastructure.studio_word import gallery, title
 from web import documentation
@@ -232,3 +232,26 @@ def test_volume_and_refs():
     )
     assert [b["id"] for b in rows] == ["NTUnit2", "NTUnit3"]
     assert "PAGEREF NTUnit3" in contents.element.xml and "Лист 4" in contents.element.xml
+
+
+def test_writer_escapes_and_same_heading():
+    """Назначение Writer с 5F важнее совпадения с копией заголовка в содержании."""
+
+    class Print(list):
+        """Минимальная карта назначений для неоднозначной второй страницы."""
+
+        def resolve_names(self):
+            """Строка также встречается в начале ТЧ, точная закладка ведёт на четвёртую."""
+            return {"StudioBody": {"page": 2}, "NTU05F1B0": {"page": 3}}
+
+        def get_text(self):
+            """Эмулирует повтор в содержании и в двух местах основного текста."""
+            return "1 Heating system"
+
+    pages = Print([Print(), Print(), Print(), Print()])
+    blocks = [dict(id="NTU0_1B0", text="1 Heating system")]
+    anchors(pages, blocks)
+    assert blocks[0]["page"] == 4
+    blocks[0]["id"] = "absent"
+    anchors(pages, blocks)
+    assert blocks[0]["page"] == 3
