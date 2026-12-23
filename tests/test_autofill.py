@@ -80,7 +80,8 @@ def test_diameters(od, wall, dn):
     assert diameters(d, 1, line, RULES)["value"] == dn
     if dn:
         line["DN"] = dict(source=dict(text="DN12"), value="12", basis="подпись")
-        assert diameters(d, 1, line, RULES)["status"] == "conflict"
+        assert diameters(d, 1, line, RULES)["status"] == "review"
+        assert diameters(d, 1, line, RULES)["value"] == "12"
 
 
 def test_word(tmp_path):
@@ -213,8 +214,7 @@ def test_view_axes(monkeypatch):
     values = dimensions(doc)
     assert values["length"]["value"] == "1600" and values["width"]["value"] == "1000"
     assert (
-        values["height"]["status"] == "conflict"
-        and values["height"]["options"][0]["value"] == "1300"
+        values["height"]["status"] == "review" and values["height"]["options"][0]["value"] == "1300"
     )
 
 

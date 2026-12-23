@@ -1,19 +1,21 @@
 {
-  "version": "1",
+  "version": "2",
   "rules": [
     {
       "od": 133,
       "wall": 4,
       "dn": 125,
       "source": "D37",
-      "type": "confirmed"
+      "type": "confirmed",
+      "scope": "точная пара"
     },
     {
       "od": 273,
       "wall": 6,
       "dn": 250,
       "source": "D37",
-      "type": "confirmed"
+      "type": "confirmed",
+      "scope": "точная пара"
     },
     {
       "od": 57,
@@ -25,7 +27,8 @@
         "8732",
         "8734"
       ],
-      "type": "reference"
+      "type": "reference",
+      "scope": "без ограничения стенки"
     },
     {
       "od": 89,
@@ -37,7 +40,28 @@
         "8732",
         "8734"
       ],
-      "type": "reference"
+      "type": "reference",
+      "scope": "без ограничения стенки"
+    },
+    {
+      "od": 219,
+      "wall": 6,
+      "dn": 200,
+      "source": "D38",
+      "standards": [
+        "10704",
+        "8732"
+      ],
+      "type": "reference",
+      "scope": "точная пара"
+    },
+    {
+      "od": 159,
+      "wall": 4.5,
+      "dn": 150,
+      "source": "D38, примечание и разбор РД",
+      "scope": "точная пара",
+      "type": "proposal"
     }
   ]
 }

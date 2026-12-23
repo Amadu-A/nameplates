@@ -11,7 +11,7 @@ from defusedxml import ElementTree
 
 
 def collect(xlsx, docx):
-    """Требует согласия трёх сортаментов и буквального указания подтверждённых пар."""
+    """Сверяет только применимые сортаменты, предложения ПТО хранит отдельно."""
     with ZipFile(docx) as z:
         xml = ElementTree.fromstring(z.read("word/document.xml"))
     text = " ".join(x.text or "" for x in xml.iterfind(".//{*}t"))
@@ -22,8 +22,10 @@ def collect(xlsx, docx):
         for od, wall, dn in [(133, 4, 125), (273, 6, 250)]:
             if not re.search(rf"{od}\s*[×хx]\s*{wall}\s*→\s*DN\s*{dn}\b", text):
                 raise ValueError(f"Нет подтверждения Ø{od}")
-            rules.append(dict(od=od, wall=wall, dn=dn, source="D37", type="confirmed"))
-        for od, dn in [(57, 50), (89, 80)]:
+            rules.append(
+                dict(od=od, wall=wall, dn=dn, source="D37", type="confirmed", scope="точная пара")
+            )
+        for od, wall, dn in [(57, None, 50), (89, None, 80), (219, 6, 200)]:
             refs = []
             for standard in ("10704", "8732", "8734"):
                 matches = [
@@ -33,15 +35,53 @@ def collect(xlsx, docx):
                     for row in rows
                     if row[0] == od
                 ]
+                if standard == "8734" and od == 219 and not matches:
+                    continue
                 if matches != [dn]:
                     raise ValueError(f"Проверить сортамент {standard}, Ø{od}")
                 refs.append(standard)
             rules.append(
-                dict(od=od, wall=None, dn=dn, source="D38", standards=refs, type="reference")
+                dict(
+                    od=od,
+                    wall=wall,
+                    dn=dn,
+                    source="D38",
+                    standards=refs,
+                    type="reference",
+                    scope="без ограничения стенки" if wall is None else "точная пара",
+                )
             )
+        if not any(row[0] == 150 and "159" in str(row) for row in next(iter(sheets.values()))):
+            raise ValueError("Нет обоснования в сводной таблице")
+        rules.append(
+            dict(
+                od=159,
+                wall=4.5,
+                dn=150,
+                source="D38, примечание и разбор РД",
+                scope="точная пара",
+                type="proposal",
+            )
+        )
+        validate(rules)
         return rules
     finally:
         book.close()
+
+
+def validate(rules):
+    """Отказывает при неоднозначном пересечении стенок или сортаментов."""
+    for i, a in enumerate(rules):
+        for b in rules[i + 1 :]:
+            if a["od"] != b["od"] or (a["wall"] and b["wall"] and a["wall"] != b["wall"]):
+                continue
+            if (
+                a.get("standards")
+                and b.get("standards")
+                and set(a["standards"]).isdisjoint(b["standards"])
+            ):
+                continue
+            raise ValueError("Пересечение правил DN")
 
 
 if __name__ == "__main__":

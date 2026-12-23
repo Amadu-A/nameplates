@@ -97,15 +97,38 @@ def diameters(doc, page, line, rules):
                 status="review" if check else "auto",
             )
         )
+    for item in line.get("callouts", []):
+        out.append(
+            observation(
+                doc,
+                "inlet_dn",
+                item,
+                item["dn"],
+                "Выноска РД · " + item["text"] + " · " + line["line"],
+                page=item["page"],
+                role="подача",
+                method="выноска",
+                status="context" if item.get("weak") else "auto",
+            )
+        )
+    direct = [v for v in out if v["status"] != "context"]
     if pipe:
         for rule in rules["rules"]:
             if str(rule["od"]) != number(pipe["OD"]) or (
                 rule["wall"] is not None and number(rule["wall"]) != number(pipe["wall"])
             ):
                 continue
+            if (
+                rule.get("standards")
+                and pipe.get("standard")
+                and str(pipe["standard"]) not in rule["standards"]
+            ):
+                continue
             confirmed = rule["type"] == "confirmed"
             note = (
-                "Подтверждена пара диаметра и стенки."
+                "Предложение по примечанию сводной таблицы. Требуется проверка ПТО."
+                if rule["type"] == "proposal"
+                else "Подтверждена пара диаметра и стенки."
                 if confirmed
                 else "Справочное соответствие наружному диаметру. Сверьте сортамент."
             )
@@ -136,6 +159,17 @@ def diameters(doc, page, line, rules):
                 status="context",
             )
         )
+    if direct:
+        if any(o["method"] == "справочник" and o["value"] != direct[0]["value"] for o in out):
+            for item in direct:
+                item.update(
+                    status="review",
+                    reason=item["reason"] + ". Расхождение со справочником. Сверьте Ду.",
+                )
+            for item in out:
+                if item["method"] == "справочник":
+                    item["status"] = "context"
+        return dict(field(direct), options=out)
     resolution = field(out)
     if not resolution["value"] and out and all(o["status"] == "context" for o in out):
         resolution.update(status="review")
@@ -266,11 +300,19 @@ def dimensions(doc):
             ev.update(
                 before_rounding=q["value"], dimension_line=q.get("line"), marks=q.get("marks")
             )
+            if q.get("context"):
+                ev.update(status="context", reason="Промежуточная отметка. " + ev["reason"])
             options.append(ev)
         priority = [v for q, v in zip(items, options) if q["priority"]]
         eligible = priority or [v for v in options if v["dimension_line"]]
-        result[key] = field(eligible) if eligible else field(options, choose=False)
-        result[key]["options"] = options
+        candidates = eligible or [v for v in options if len(v["marks"] or []) == 2]
+        candidates = [v for v in candidates if v["status"] != "context"]
+        bases = {(v["before_rounding"], v["raw"] if v["marks"] else "") for v in candidates}
+        result[key] = field(candidates, choose=len(bases) == 1)
+        result[key]["options"] = []
+        for v in candidates + options:
+            if v not in result[key]["options"]:
+                result[key]["options"].append(v)
     return result
 
 

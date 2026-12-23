@@ -15,6 +15,7 @@ from infrastructure.export import Exporter
 from infrastructure.fonts import Fonts
 from infrastructure.import_jobs import Jobs
 from infrastructure.svg import SvgRenderer
+from web.documentation import attach_documentation
 from web.imports import attach_imports
 from web.routes import make_router
 
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
     application.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
     application.include_router(make_router(service, ROOT, catalog))
     attach_imports(application, Jobs())
+    attach_documentation(application)
     return application
 
 

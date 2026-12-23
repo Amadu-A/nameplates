@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Студия Нео-Терм — Оформление документации (макет)</title>
+<style>
+/* Настоящий фирменный шрифт Tektur Tight (woff2 рядом в fonts/, как на studio.neo-term.top) */
+@font-face{font-family:'TekturTight';font-style:normal;font-weight:400;font-display:swap;src:url('fonts/tektur-tight-400.woff2') format('woff2')}
+@font-face{font-family:'TekturTight';font-style:normal;font-weight:500;font-display:swap;src:url('fonts/tektur-tight-500.woff2') format('woff2')}
+@font-face{font-family:'TekturTight';font-style:normal;font-weight:600;font-display:swap;src:url('fonts/tektur-tight-600.woff2') format('woff2')}
+@font-face{font-family:'TekturTight';font-style:normal;font-weight:700;font-display:swap;src:url('fonts/tektur-tight-700.woff2') format('woff2')}
+/* Светлая тема — ориентир news.neo-term.top / sverka.neo-term.top:
+   тёмная шапка, светлый фон, кримзон #AF2750 и синий #306898 как единственные акценты */
+:root{
+  --bg:#f5f4f2;
+  --card:#ffffff;
+  --border:rgba(20,20,20,0.10);
+  --accent:#AF2750;
+  --accent-dim:rgba(175,39,80,0.08);
+  --secondary:#306898;
+  --secondary-dim:rgba(48,104,152,0.08);
+  --green:#2C9664;
+  --green-dim:rgba(44,150,100,0.12);
+  --fg:#45454d;
+  --fg-strong:#333333;
+  --muted:#63636b;
+  --nav-bg:#333333;
+  --input-bg:rgba(0,0,0,0.03);
+  --danger:#b3271e;
+  --danger-dim:rgba(179,39,30,0.07);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background:var(--bg);color:var(--fg);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
+.hidden{display:none!important}
+h1,h2{font-family:'TekturTight','Tektur','Segoe UI',sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:-0.02em;color:var(--fg-strong)}
+
+/* ===== Шапка: тёмная полоса с логотипом и вкладками (как news.neo-term.top) ===== */
+.topbar{background:var(--nav-bg)}
+.nav-inner{max-width:1520px;margin:0 auto;padding:0 24px;display:flex;align-items:center;gap:24px;height:60px}
+.logo-chip{display:flex;align-items:center;flex:none}
+.logo-chip img{height:24px;display:block}
+.nav-links{display:flex;gap:4px;height:100%}
+.nav-link{background:none;border:none;color:rgba(255,255,255,0.65);padding:0 16px;height:100%;display:flex;align-items:center;font-size:14px;border-bottom:3px solid transparent;transition:color .2s}
+.nav-link:hover{color:#fff}
+.nav-link.active{color:#fff;border-bottom-color:var(--accent);font-weight:600}
+.badge-new{margin-left:8px;background:var(--accent);color:#fff;font-size:10px;padding:2px 8px;border-radius:20px;letter-spacing:.05em;font-weight:600}
+
+.layout{max-width:1520px;margin:0 auto;padding:28px 24px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+@media (max-width:700px){
+  .nav-inner{flex-wrap:wrap;height:auto;padding:8px 12px;gap:8px 12px}
+  .nav-links{height:auto;flex-wrap:wrap;flex:1;min-width:0}
+  .nav-link{height:auto;padding:8px 10px;font-size:13px;flex-wrap:wrap;white-space:normal;text-align:left}
+  .badge-new{display:none}
+  .layout{padding:16px 12px}
+}
+
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px;margin-bottom:20px}
+.card h2{font-size:21px;display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.stepnum{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;font-family:'Segoe UI',sans-serif}
+.tz-note{font-size:11.5px;color:var(--muted);margin-bottom:14px}
+.tz-note b{color:var(--secondary)}
+.sub{color:var(--muted);font-size:13.5px;margin-bottom:14px}
+
+/* ===== Кнопки ===== */
+.btn-primary{background:var(--accent);color:#fff;font-weight:600;border-radius:12px;padding:12px 28px;border:none;transition:all .2s ease}
+.btn-primary:hover{background:#962143;transform:translateY(-1px)}
+.btn-primary:active{transform:translateY(0)}
+.btn-primary:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.btn-ghost{background:#fff;color:var(--fg);font-weight:600;border:1px solid var(--border);border-radius:12px;padding:10px 22px;transition:all .2s ease}
+.btn-ghost:hover{border-color:var(--secondary);color:var(--secondary)}
+.big{padding:14px 34px;font-size:15px}
+
+/* ===== Загрузка ===== */
+.upload-drop{border:2px dashed var(--border);border-radius:14px;padding:18px 20px;text-align:center;color:var(--muted);transition:border-color .2s,background .2s}
+.drop-row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.drop-row b{color:var(--fg-strong)}
+.upload-drop:hover{border-color:var(--secondary);background:var(--secondary-dim)}
+.upload-drop p b{color:var(--fg-strong)}
+.formats{font-size:12px;color:var(--muted);margin-top:10px}
+.filelist{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.file{display:flex;align-items:center;gap:12px;background:var(--input-bg);border:1px solid var(--border);border-radius:10px;padding:10px 14px;text-align:left}
+.file .fname{font-size:13.5px;font-weight:600;color:var(--fg-strong);word-break:break-all}
+.ftype{font-size:11px;padding:3px 9px;border-radius:20px;white-space:nowrap}
+.ftype.tc{background:var(--secondary-dim);color:var(--secondary);font-weight:600}
+.ftype.gc{background:var(--accent-dim);color:var(--accent);font-weight:600}
+.file .del{margin-left:auto;background:none;border:none;color:var(--muted);font-size:16px;line-height:1;padding:4px}
+.file .del:hover{color:var(--danger)}
+.asis{font-size:11.5px;color:var(--muted)}
+
+/* ===== Профили ===== */
+.profiles{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:700px){.profiles{grid-template-columns:1fr}}
+.profile{border:1px solid var(--border);border-radius:12px;padding:16px;cursor:pointer;transition:all .2s;display:block}
+.profile:hover{border-color:var(--secondary)}
+.profile input{position:absolute;opacity:0}
+.profile.on{border-color:var(--accent);background:var(--accent-dim)}
+.profile:not(.on) .styleprev{opacity:.4;filter:grayscale(.6)}
+.profile .pname{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px;color:var(--fg-strong)}
+.def{font-size:10px;background:var(--green-dim);color:var(--green);padding:2px 8px;border-radius:20px;font-weight:600}
+.profile .pdesc{display:block;font-size:12.5px;color:var(--muted);margin-top:6px}
+.styleprev{margin-top:16px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.sp-head{background:#faf9f7;padding:7px 14px;font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.sp-body{padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-height:96px;background:#fff}
+.sp-h1{font-weight:700;font-size:15px;color:#1F2A36}
+.sp-h2{font-size:13px;color:#1F2A36;align-self:flex-start}
+.sp-txt{font-size:12px;color:#5B6B7B}
+.profile-nt .sp-h1{color:#3672A5;text-transform:uppercase;font-family:'TekturTight','Tektur',sans-serif;letter-spacing:.04em;font-weight:400}
+.profile-nt .sp-h2{background:#3672A5;color:#fff;padding:2px 8px;text-transform:uppercase;font-family:'TekturTight','Tektur',sans-serif;font-size:12px;font-weight:400}
+.profile-nt .sp-txt{font-family:Tahoma,sans-serif}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--secondary);margin-right:6px;flex:none;margin-top:7px}
+
+/* ===== Боковая колонка ===== */
+aside .card{padding:16px 18px}
+aside h2{font:inherit;font-weight:700;color:var(--fg-strong);text-transform:none;letter-spacing:0;margin-bottom:10px;display:block}
+
+/* ===== Реквизиты ===== */
+.reqgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.req{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:#faf9f7}
+.req .rname{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.req .rval{font-size:13.5px;font-weight:600;color:var(--fg-strong);margin-top:2px}
+.rsrc{font-size:10.5px;margin-top:5px;display:inline-block;padding:1px 8px;border-radius:20px;font-weight:600}
+.rsrc.auto{background:var(--green-dim);color:var(--green)}
+.req.miss{border-color:rgba(179,39,30,0.4);background:var(--danger-dim)}
+.req.miss input{width:100%;background:#fff;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;color:var(--fg);margin-top:6px}
+.req.miss input:focus{outline:none;border-color:var(--secondary)}
+.req.miss input::placeholder{color:var(--muted)}
+.rsrc.need{background:var(--danger-dim);color:var(--danger)}
+
+/* ===== Прогресс ===== */
+.actionrow{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.pdfopt{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);cursor:pointer}
+.pdfopt input{width:16px;height:16px;accent-color:var(--accent)}
+.progress{height:8px;background:var(--input-bg);border:1px solid var(--border);border-radius:20px;overflow:hidden;margin-top:16px}
+.progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.progtxt{font-size:12px;color:var(--muted);margin-top:8px}
+
+/* ===== Результат ===== */
+.results{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.rescard{border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;background:#faf9f7}
+.rescard.primary{border-color:var(--accent);border-width:2px;background:#fff}
+.rescard .ric{width:36px;height:36px;border-radius:10px;background:var(--secondary-dim);display:flex;align-items:center;justify-content:center}
+.rescard .rname{font-weight:600;font-size:14px;color:var(--fg-strong);word-break:break-all}
+.rescard .rdesc{font-size:12px;color:var(--muted);flex:1}
+.tag-primary{font-size:10px;background:var(--accent);color:#fff;padding:2px 9px;border-radius:20px;align-self:flex-start;letter-spacing:.05em;font-weight:600}
+.tag-opt{font-size:10px;background:#fff;border:1px solid var(--border);color:var(--muted);padding:2px 9px;border-radius:20px;align-self:flex-start;letter-spacing:.05em}
+
+/* ===== Протокол ===== */
+/* ===== Предпросмотр ===== */
+.pages{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+@media (max-width:1100px){.pages{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.pages{grid-template-columns:1fr}}
+.page{background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 3px 10px rgba(20,20,20,.07);padding:12px;aspect-ratio:210/245;overflow:hidden;display:flex;flex-direction:column;gap:6px}
+.pg-label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--border);padding-bottom:5px}
+.page .pg{font-size:9.5px;line-height:1.5;color:#333}
+.pg h4{font-family:'TekturTight','Tektur',sans-serif;font-weight:400;font-size:12.5px;color:#3672A5;text-transform:uppercase;letter-spacing:.03em;margin:0 0 4px}
+.pg .pg-sub{background:#3672A5;color:#fff;font-size:8.5px;padding:2px 6px;display:inline-block;font-family:'TekturTight','Tektur',sans-serif;text-transform:uppercase}
+.pg .pg-txt{font-family:Tahoma,sans-serif;color:#5B6B7B}
+.pg .lead{display:flex;justify-content:space-between;gap:6px;border-bottom:1px dotted #b9b9b9;padding:1.5px 0}
+table.pg-stamp{width:100%;border-collapse:collapse;font-size:8.5px;margin-top:auto}
+.pg-stamp td{border:1px solid #3672A5;padding:2px 4px;color:#333}
+.pg-stamp tr.hd td{background:#DBDBDB}
+[contenteditable]{border-radius:4px;padding:0 2px;margin:0 -2px;cursor:text;transition:background .15s,box-shadow .15s}
+[contenteditable]:hover{background:var(--secondary-dim);box-shadow:0 0 0 1px var(--secondary)}
+[contenteditable]:focus{outline:none;background:#fff;box-shadow:0 0 0 1.5px var(--accent)}
+
+table.proto{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff}
+table.proto th{background:#faf9f7;text-align:left;padding:9px 10px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+table.proto td{border:1px solid var(--border);padding:9px 10px;vertical-align:top}
+table.proto td:first-child{white-space:nowrap;font-weight:700;color:var(--secondary)}
+.was{color:var(--danger);text-decoration:line-through}
+.bec{color:var(--green);font-weight:700}
+.blocktag{font-size:10px;background:var(--accent);color:#fff;padding:2px 9px;border-radius:20px;white-space:nowrap;font-weight:600}
+
+.recon{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.recon .rc{flex:1;min-width:120px;border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center;background:#faf9f7}
+.recon .rc b{display:block;font-size:22px;color:var(--secondary)}
+.recon .rc span{font-size:11px;color:var(--muted)}
+.recon .rc.bad b{color:var(--danger)}
+
+/* ===== Шильды-заглушка ===== */
+.stub{text-align:center;padding:56px 24px}
+.stub p{color:var(--muted);font-size:14px;max-width:56ch;margin:12px auto 0}
+
+/* ===== Сайдбар ===== */
+.side-list{display:flex;flex-direction:column;gap:9px;font-size:12.5px;color:var(--muted)}
+.side-list div{display:flex;align-items:flex-start}
+
+/* ===== Тост ===== */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(90px);background:var(--fg-strong);color:#fff;font-size:13.5px;padding:12px 22px;border-radius:12px;opacity:0;transition:all .25s;z-index:10}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+footer{max-width:1520px;margin:0 auto;padding:8px 24px 32px;font-size:11.5px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="nav-inner">
+    <div class="logo-chip"><img src="logo-white.png" alt="Нео-Терм"></div>
+    <nav class="nav-links" role="tablist">
+      <button class="nav-link" role="tab" id="tab-shields" aria-selected="false">Шильды</button>
+      <button class="nav-link active" role="tab" id="tab-docs" aria-selected="true">Оформление документации<span class="badge-new">НОВОЕ</span></button>
+    </nav>
+  </div>
+</header>
+
+<!-- ======================= ВКЛАДКА: ОФОРМЛЕНИЕ ======================= -->
+<main class="layout" id="view-docs">
+
+  <div>
+    <!-- ШАГ 1 -->
+    <section class="card">
+      <h2><span class="stepnum">1</span> Загрузка файлов</h2>
+      <div class="tz-note">по ТЗ: раздел 3.1 · вход — любой файл, текстовая часть из PDF тоже становится редактируемым DOCX</div>
+      <div class="upload-drop" id="drop">
+        <div class="drop-row"><b>Перетащите файлы сюда</b> или <button class="btn-primary" id="btn-add">Выбрать файлы</button></div>
+        <p class="formats">Текстовая часть: DOCX, DOC, PDF &nbsp;·&nbsp; Графическая часть: PDF, DWG, DXF</p>
+      </div>
+      <div class="filelist" id="filelist"></div>
+      <p class="asis" id="asis-note" style="margin-top:10px;display:none">Чертежи и рисунки переносятся как есть — сервис применяет к ним только реквизиты (штамп, ведомость, нумерацию листов).</p>
+    </section>
+
+    <!-- ШАГ 2 -->
+    <section class="card">
+      <h2><span class="stepnum">2</span> Профиль оформления</h2>
+      <div class="tz-note">по ТЗ: раздел 3.2 · слои совмещаются и подключаются независимо; оба определяются автоматически по типу документа. Для офферов и служебных документов ГОСТ-слой можно отключить — без титула, содержания и штампов</div>
+      <div class="profiles">
+        <label class="profile on" id="prof-gost">
+          <input type="checkbox" checked>
+          <span class="pname">Регламентированные формы — ГОСТ <span class="def">авто</span></span>
+          <span class="pdesc">Титул и основная надпись по ГОСТ Р 21.101, спецификация по ГОСТ 21.110, ведомости, штампы, содержание. Отключите для офферов и служебных документов — останется только оформление текста.</span>
+          <div class="styleprev">
+            <div class="sp-head">Предпросмотр стилей</div>
+            <div class="sp-body">
+              <div class="sp-h1">1. Общие положения</div>
+              <div class="sp-h2">1.1. Назначение документа</div>
+              <div class="sp-txt">Основной текст 12 пт, по ширине, отступ 1,25 см. Содержание — поле TOC, ссылки — поля REF.</div>
+            </div>
+          </div>
+        </label>
+        <label class="profile on" id="prof-nt">
+          <input type="checkbox" checked>
+          <span class="pname">Фирменный стиль Нео-Терм <span class="def">авто · текстовая часть</span></span>
+          <span class="pdesc">Поверх текстовой части: фирменные шапки в колонтитулах, заголовки Tektur Tight, основной текст Tahoma 10, цвет 3672A5, точки-маркеры. Можно отключить — останутся только формы по ГОСТ.</span>
+          <div class="styleprev profile-nt">
+            <div class="sp-head">Предпросмотр стилей</div>
+            <div class="sp-body">
+              <div class="sp-h1">Руководство по эксплуатации</div>
+              <div class="sp-h2">Основные сведения об изделии</div>
+              <div class="sp-txt">Основной текст Tahoma 10. Заголовки — Tektur Tight, цвет 3672A5. Маркеры — точки фирменного синего.</div>
+            </div>
+          </div>
+        </label>
+      </div>
+    </section>
+
+    <!-- ШАГ 3 -->
+    <section class="card">
+      <h2><span class="stepnum">3</span> Реквизиты — сервис нашёл их сам</h2>
+      <div class="tz-note">по ТЗ: разделы 3.6–3.7 · без формы как в «Шильдах»: сервис читает документ и подставляет данные сам, ручной ввод — только того, чего в файле нет</div>
+      <p class="sub">Вводить ничего не нужно — значения ниже сервис прочитал из самого файла и справочника проекта. Дополните только пустые поля.</p>
+      <div class="reqgrid">
+        <div class="req"><div class="rname">Обозначение</div><div class="rval">120/155-16-2-АР1.5</div><span class="rsrc auto">из документа</span></div>
+        <div class="req"><div class="rname">Раздел ПП-87</div><div class="rval">Раздел 3 · подраздел 3.1</div><span class="rsrc auto">из документа</span></div>
+        <div class="req"><div class="rname">Том</div><div class="rval">3.1.5 (Книга 5)</div><span class="rsrc auto">из документа</span></div>
+        <div class="req"><div class="rname">Стадия</div><div class="rval">П</div><span class="rsrc auto">из документа</span></div>
+        <div class="req"><div class="rname">ГИП</div><div class="rval">Полунин</div><span class="rsrc auto">из справочника проекта</span></div>
+        <div class="req"><div class="rname">Н. контр.</div><div class="rval">Емельянова Д.</div><span class="rsrc auto">из справочника проекта</span></div>
+        <div class="req miss"><div class="rname">Этап строительства</div><input type="text" placeholder="уточните — в файле не найдено"><span class="rsrc need">нужно ввести</span></div>
+        <div class="req miss"><div class="rname">Экз. №</div><input type="text" placeholder="уточните — в файле не найдено"><span class="rsrc need">нужно ввести</span></div>
+      </div>
+    </section>
+
+    <!-- ШАГ 4 -->
+    <section class="card">
+      <h2><span class="stepnum">4</span> Оформить</h2>
+      <div class="tz-note">по ТЗ: разделы 3.15–3.16 · DOCX — основной результат, PDF — по желанию, протокол — всегда</div>
+      <div class="actionrow">
+        <button class="btn-primary big" id="btn-run">Оформить</button>
+        <label class="pdfopt"><input type="checkbox" id="pdf-opt" checked> Также сформировать PDF</label>
+      </div>
+      <div class="progress hidden" id="progress"><i id="progress-bar"></i></div>
+      <div class="progtxt hidden" id="progtxt">Применяю стили и собираю содержание…</div>
+    </section>
+
+    <!-- ПРЕДПРОСМОТР -->
+    <section class="card hidden" id="preview">
+      <h2><span class="stepnum" style="background:var(--secondary)">👁</span> Предпросмотр — проверьте до скачивания</h2>
+      <div class="tz-note">по ТЗ: раздел 3.17 · реальные страницы результата: что видите, то и скачаете. Кликните по тексту, чтобы поправить, — правка уйдёт в итоговый файл и в протокол</div>
+      <div class="pages">
+        <div class="page">
+          <div class="pg-label">Титульный лист</div>
+          <div class="pg" style="text-align:center;margin-top:10px">
+            <div contenteditable>Министерство строительства и ЖКХ РФ</div>
+            <div style="margin-top:10px" contenteditable><b>120/155-16-2-АР1.5</b></div>
+            <div contenteditable>Архитектурные решения. Раздел 3, подраздел 3.1</div>
+            <div style="margin-top:6px" contenteditable>Том 3.1.5 (Книга 5) · Стадия П</div>
+            <div style="margin-top:16px;font-size:8.5px;color:#5B6B7B">ГИП <span contenteditable>Полунин</span> · Н.&nbsp;контр. <span contenteditable>Емельянова Д.</span></div>
+          </div>
+        </div>
+        <div class="page">
+          <div class="pg-label">Содержание — собрано</div>
+          <div class="pg" style="margin-top:6px">
+            <div class="lead"><span contenteditable>1. Общие положения</span><span contenteditable>2</span></div>
+            <div class="lead"><span contenteditable>2. Исходные данные</span><span contenteditable>4</span></div>
+            <div class="lead"><span contenteditable>3. Архитектурные решения</span><span contenteditable>6</span></div>
+            <div class="lead"><span contenteditable>Ведомость графической части</span><span contenteditable>12</span></div>
+            <div class="lead"><span contenteditable>Спецификация</span><span contenteditable>21</span></div>
+          </div>
+        </div>
+        <div class="page">
+          <div class="pg-label">Текстовая часть</div>
+          <div class="pg" style="margin-top:6px">
+            <h4 contenteditable>1. Общие положения</h4>
+            <div class="pg-sub" contenteditable>1.1. Назначение документа</div>
+            <div class="pg-txt" style="margin-top:5px" contenteditable>Настоящий раздел разработан в соответствии с ПП-87. Основной текст Tahoma 10, выравнивание по ширине, отступ 1,25 см.</div>
+          </div>
+        </div>
+        <div class="page">
+          <div class="pg-label">Основная надпись</div>
+          <table class="pg-stamp">
+            <tr class="hd"><td>Изм.</td><td>Лист</td><td>№ докум.</td><td>Подп.</td><td>Дата</td></tr>
+            <tr><td colspan="2">Разраб.</td><td contenteditable>Полунин</td><td></td><td>12.2026</td></tr>
+            <tr><td colspan="2">Н. контр.</td><td contenteditable>Емельянова Д.</td><td></td><td></td></tr>
+            <tr><td colspan="3" contenteditable>Архитектурные решения. Том 3.1.5</td><td>Лист 2</td><td>19</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="actionrow" style="margin-top:16px">
+        <button class="btn-primary big" id="btn-accept">Всё верно — показать файлы</button>
+        <span class="sub" style="margin:0">ручных правок: <b id="edit-count">0</b> — уйдут в файл и в протокол (код РУЧН)</span>
+      </div>
+    </section>
+
+    <!-- РЕЗУЛЬТАТ -->
+    <section class="card hidden" id="result">
+      <h2><span class="stepnum" style="background:var(--green)">✓</span> Результат</h2>
+      <div class="tz-note">тот же документ — в оформлении, со всеми стилями Word в галерее</div>
+      <div class="results">
+        <div class="rescard primary">
+          <div class="ric"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="2" y="1" width="14" height="16" rx="2" stroke="#306898" stroke-width="1.6"/><path d="M5 6h8M5 9h8M5 12h5" stroke="#306898" stroke-width="1.4" stroke-linecap="round"/></svg></div>
+          <span class="tag-primary">ОСНОВНОЙ РЕЗУЛЬТАТ</span>
+          <div class="rname">120_155-16-2-АР1.5.docx</div>
+          <div class="rdesc">Стили в галерее Word, содержание собрано (поле TOC, кликабельное), штампы и нумерация проставлены.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn-ghost" id="btn-repreview">Предпросмотр</button>
+            <button class="btn-ghost" data-dl="DOCX">Скачать DOCX</button>
+          </div>
+        </div>
+        <div class="rescard" id="res-pdf">
+          <div class="ric"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="2" y="1" width="14" height="16" rx="2" stroke="#AF2750" stroke-width="1.6"/><path d="M5 12l3-6 2 4 1.5-2L13 12" stroke="#AF2750" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <span class="tag-opt">ПО ЖЕЛАНИЮ</span>
+          <div class="rname">120_155-16-2-АР1.5.pdf</div>
+          <div class="rdesc">Закладки и гиперссылки из содержания (приказ Минстроя № 783/пр). Проверено полужирное начертание.</div>
+          <button class="btn-ghost" data-dl="PDF">Скачать PDF</button>
+        </div>
+        <div class="rescard">
+          <div class="ric"><svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="2" y="1" width="14" height="16" rx="2" stroke="#63636b" stroke-width="1.6"/><path d="M5 5h8M5 8h8M5 11h6" stroke="#63636b" stroke-width="1.4" stroke-linecap="round"/><circle cx="13.5" cy="13.5" r="2.5" fill="#306898"/></svg></div>
+          <span class="tag-opt">ВСЕГДА</span>
+          <div class="rname">Протокол изменений</div>
+          <div class="rdesc">Каждая автоправка: код правила, место, «было → стало», основание. Для нормоконтроля.</div>
+          <button class="btn-ghost" id="btn-proto">Открыть протокол</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ПРОТОКОЛ -->
+    <section class="card hidden" id="protocol">
+      <h2><span class="stepnum">§</span> Протокол изменений и сводка сходимости</h2>
+      <div class="tz-note">по ТЗ: раздел 3.15 · пример записей — из перечня замечаний нормоконтроля</div>
+      <table class="proto">
+        <thead><tr><th>Код</th><th>Место</th><th>Было → стало</th><th>Основание</th></tr></thead>
+        <tbody>
+          <tr><td>ОСН-12</td><td>штампы, все листы</td><td><span class="was">«Н.контр.», «Н. Контр.»</span> → <span class="bec">«Н. контр.»</span> — единое написание</td><td>прил. Е ГОСТ Р 21.101</td></tr>
+          <tr><td>ЧИС-02</td><td>лист 5, абз. 3</td><td><span class="was">«м3/ч»</span> → <span class="bec">«м³/ч»</span> — надстрочный индекс</td><td>ГОСТ 8.417</td></tr>
+          <tr><td>ТАБ-10</td><td>таблица 4.1</td><td><span class="was">«Приме-чание», «Ед. изме-ре-ния»</span> → <span class="bec">без переносов</span></td><td>ГОСТ Р 2.105</td></tr>
+          <tr><td>ТИТ-05</td><td>титульный лист</td><td>добавлен номер тома <span class="bec">3.1.5</span> — отсутствовал</td><td>п. 8.1.4 ГОСТ Р 21.101</td></tr>
+          <tr><td>ВЕД-05</td><td>ведомость ГЧ</td><td>листы 2 и 3 отсутствуют, номер 15 повторяется → <span class="blocktag">БЛОКИРУЕТ ВЫПУСК</span></td><td>контроль сходимости</td></tr>
+        </tbody>
+      </table>
+      <div class="recon">
+        <div class="rc"><b>18</b><span>листов в содержании</span></div>
+        <div class="rc bad"><b>19</b><span>листов в штампах</span></div>
+        <div class="rc"><b>19</b><span>листов фактически</span></div>
+        <div class="rc bad"><b>1</b><span>расхождение</span></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Боковая колонка -->
+  <aside>
+    <section class="card">
+      <h2>Что сервис сделает сам</h2>
+      <div class="side-list">
+        <div><span class="dot"></span>Стили заголовков и текста — по профилю</div>
+        <div><span class="dot"></span>Содержание — соберёт, даже если его нет</div>
+        <div><span class="dot"></span>Штампы — 16 правил автозаполнения</div>
+        <div><span class="dot"></span>Нумерация листов и сводка сходимости</div>
+        <div><span class="dot"></span>Титул, ведомости, спецификация (форма 1)</div>
+        <div><span class="dot"></span>Закладки и гиперссылки в PDF</div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Чего сервис не делает</h2>
+      <div class="side-list">
+        <div>— не рисует и не исправляет чертежи (они в САПР);</div>
+        <div>— не проверяет технические решения по смыслу (этапы 2–3);</div>
+        <div>— не заменяет вкладку «Шильды».</div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Секретность</h2>
+      <div class="side-list"><div>Гриф «Для служебного пользования». Обработка только на своём сервере, внешних запросов и внешних ИИ-API нет.</div></div>
+    </section>
+  </aside>
+</main>
+
+<!-- ======================= ВКЛАДКА: ШИЛЬДЫ (заглушка) ======================= -->
+<main class="layout hidden" id="view-shields" style="grid-template-columns:1fr">
+  <section class="card stub">
+    <h2 style="justify-content:center">Вкладка «Шильды»</h2>
+    <p>Существующий сервис оформления шильдов (studio.neo-term.top).<br>Этот макет её не меняет — показана для проверки соседства вкладок.</p>
+  </section>
+</main>
+
+<footer>
+  Макет интерфейса по ТЗ «Вкладка „Оформление документации“» v1.0 от 22.12.2026 · только для согласования, не рабочий сервис · данные в примерах — из эталонного тома 120/155-16-2-АР1.5
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

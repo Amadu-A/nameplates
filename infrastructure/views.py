@@ -58,8 +58,8 @@ def measure_views(p, words):
     levels = []
     for b, t in words:
         x, y = center(b)
-        if re.fullmatch(r"[+-]\d+[.,]\d{3}", t) and y <= plan[1] + 24 * s:
-            levels.append((b, t))
+        if re.fullmatch(r"(?:[+-]\d+|[±]?0)[.,]\d{3}", t) and y <= plan[1] + 24 * s:
+            levels.append((b, t.replace("±", "")))
         if not re.fullmatch(r"\d{3,5}\*?", t) or y < min(front[1], side[1]):
             continue
         vertical = b[3] - b[1] > b[2] - b[0]
@@ -134,6 +134,19 @@ def measure_views(p, words):
             for base, b in levels[:16]:
                 if center(top)[1] >= center(base)[1] or float(b.replace(",", ".")) > 0.1:
                     continue
+                if center(base)[1] < front[1] + 0.7 * (plan[1] - front[1]):
+                    continue
+
+                def projection(box):
+                    """Край общей проекции у разделителя допустим для обеих баз."""
+                    return (center(box)[0] - cut) * (1 if side[0] > front[0] else -1)
+
+                if (
+                    projection(top) * projection(base) < 0
+                    and min(abs(projection(top)), abs(projection(base))) > 60 * s
+                ):
+                    continue
+                view = "Б" if projection(top) > 0 else "спереди"
                 mm = round((float(a.replace(",", ".")) - float(b.replace(",", "."))) * 1000)
                 if mm <= 0:
                     continue
@@ -147,7 +160,14 @@ def measure_views(p, words):
                         value=mm,
                         rounded=math.ceil(mm / 100) * 100,
                         priority=False,
-                        reason="Разность отметок. Убедитесь, что обе относятся к границам рамы. Отметка пола сама по себе высоту не задаёт.",
+                        context=float(b.replace(",", ".")) != 0
+                        and any(
+                            float(t.replace(",", ".")) == 0
+                            and center(pt)[1] > center(base)[1]
+                            and abs(center(pt)[0] - center(base)[0]) < 15 * s
+                            for pt, t in levels
+                        ),
+                        reason=f"Вид {view}. {a} − {b} = {mm} мм, вверх до {math.ceil(mm / 100) * 100} мм. Разность отметок. Убедитесь, что обе относятся к границам рамы. Отметка пола сама по себе высоту не задаёт.",
                     )
                 )
     return results

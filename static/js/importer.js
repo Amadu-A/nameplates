@@ -329,14 +329,14 @@ export function importer(editor) {
     const cell=d.fields[keys[0]];
     const s=cell.source;
     const card=el('div',null,'review review--check');
-    const caption=key==='heat_load' && s?.regimes.length>1 ? 'Тепловая нагрузка · два режима' : titles[key]+' · проверить';
+    const caption=axes.includes(keys[0]) ? titles[keys[0]]+' · проверить' : key==='heat_load' && s?.regimes.length>1 ? 'Тепловая нагрузка · два режима' : titles[key]+' · проверить';
     card.append(el('strong',caption));
-    card.append(el('p',s ? [docFor(s.doc).role,s.page && 'стр. '+s.page+' PDF',s.reason].filter(Boolean).join(' · ') :
+    card.append(el('p',!s && cell.options[0]?.role==='Подача ГВС, выход' ? cell.options[0].reason : s ? [docFor(s.doc).role,s.page && 'стр. '+s.page+' PDF',s.reason].filter(Boolean).join(' · ') :
       'Есть разные варианты. Сверьте источник или заполните поле вручную.'));
     if(s) card.append(el('b',keys.map(k=>d.fields[k].value).filter(Boolean).join(' × ').replaceAll(':',' и ')+' '+s.unit));
     const actions=el('div',null,'documents__actions');
     actions.append(button(s?.page ? 'Открыть фрагмент' : 'Выбрать значение',()=>detail(key)));
-    if(keys.every(k=>d.fields[k].source)) actions.append(button('Подтвердить',()=>confirm(keys),'button'));
+    if((key!=='dimensions' || keys.length===1) && keys.every(k=>d.fields[k].source)) actions.append(button('Подтвердить',()=>confirm(keys),'button'));
     card.append(actions);
     proof.replaceChildren(card);
   }
@@ -360,7 +360,7 @@ export function importer(editor) {
       const zoom=button('Увеличить',()=>{zoom.textContent=figure.classList.toggle('large')?'Уменьшить':'Увеличить';});
       const toolbar=el('div',null,'documents__actions');
       toolbar.append(button(full?'К фрагменту':'Открыть лист целиком',()=>image(card,s,!full,i)),zoom);
-      if(s.boxes.length>1) toolbar.append(button('Другой режим',()=>image(card,s,full,(i+1)%s.boxes.length)));
+      if(s.boxes.length>1) toolbar.append(button(s.marks?'Другая отметка':'Другой режим',()=>image(card,s,full,(i+1)%s.boxes.length)));
       card.replaceChildren(figure,toolbar);
       await img.decode();
       if (!req.signal.aborted && window.innerWidth>720) {
@@ -379,6 +379,9 @@ export function importer(editor) {
     const where=s.page ? 'Страница PDF '+s.page+' · лист по штампу '+(s.sheet || 'не определён')+changed : 'Абзац или ячейка '+s.paragraph;
     card.append(el('p',[doc.names.join(', '),doc.stamp,s.revision,where].filter(Boolean).join(' · ')),
       el('b',s.raw),el('p',s.reason));
+    if(s.marks) {
+      s={...s,boxes:[...s.boxes,...s.marks]};
+    }
     if(s.page && s.boxes.length) {
       const pic=el('div');
       card.append(pic);
@@ -405,7 +408,7 @@ export function importer(editor) {
       const labels=f.lines?.join(' / ') || 'Т1 / Т2';
       const showPair=el('div');
       const target=f.proofs[part || 0];
-      card.append(el('p',`Q ${v.heat_load.value || 'нет подписи'} ${v.heat_load.source?.unit || ''} · ${labels} ${v.temp_supply.value || '?'} / ${v.temp_return.value || '?'} °C · ${tubes || '?'} мм`),
+      card.append(el('p',`Q ${v.heat_load.value || 'нет подписи'} ${v.heat_load.source?.unit || ''} · ${labels} ${v.temp_supply.value || '?'} / ${v.temp_return.value || '?'} °C · ${tubes || '?'} мм · DN ${v.inlet_dn.value || '?'}`),
         el('p',[f.role==='downstream' && 'Другое подключение, проверьте границу.',...f.warnings].filter(Boolean).join('. '),'notice'),
         button('Подача',()=>detail(key,0,idx)),button('Обратка',()=>detail(key,1,idx)),showPair);
       evidence(showPair,target);
@@ -428,7 +431,7 @@ export function importer(editor) {
           `${v.value || 'Уточнить'} ${v.unit} · ${docFor(v.doc).role} · ${v.raw}${v.status==='context'?' · для сверки':''}`]),idx,val=>detail(key,k,+val)));
         evidence(card,s);
         if(!reviewKey && s.status!=='context' && !d.edits[key] && !d.edits['axis:'+k] && key!=='pipe') {
-          card.append(button(s.value===cell.value ? 'Подтвердить':'Выбрать '+s.value,()=>{
+          card.append(button(s.role==='Подача ГВС, выход' ? 'Сверено с ТЗ · принять '+s.value : s.value===cell.value ? 'Подтвердить':'Выбрать '+s.value,()=>{
             choose(d,k,s);
             show(d.node.id);
           },'button'));
@@ -527,6 +530,7 @@ export function importer(editor) {
   hook('upload').onclick=hook('more').onclick=()=>{picker.value='';picker.click();};
   picker.onchange=()=>{if(picker.files.length)submit([...session.files,...picker.files]);};
   for(const type of ['dragover','drop','dragleave']) window.addEventListener(type,event=>{
+    if(document.getElementById('plates')?.hidden) return;
     if(!event.dataTransfer?.types.includes('Files') && type!=='dragleave')return;
     event.preventDefault();
     hook('drop').parentElement.classList.toggle('is-over',type==='dragover');

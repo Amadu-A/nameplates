@@ -3,3 +3,6 @@
 *.otf binary
 *.pdf binary
 *.png binary
+*.woff2 binary
+*.docx binary
+*.jpeg binary

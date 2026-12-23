@@ -19,3 +19,7 @@ examples
 static/fonts/europecond-bold.otf
 static/fonts/Segoe UI.ttf
 static/fonts/Segoe UI Bold.ttf
+docs
+renders
+compose.yaml*
+*.bak

@@ -91,6 +91,45 @@ def affected_sheets(text, hit):
     return sorted(sheets)
 
 
+def callouts(words, page):
+    """Индексирует целые выноски одного вида, включая разрывы токенов и поворот PDF."""
+    pattern = r"(?<!\w)(В|К|Из|От)\s+([А-ЯA-Z/]{1,14}\s*\d{0,3})\s*[,;]\s*([ТT]\s*\d+(?:\.\d+)*)\s*[,;]\s*(?:Д\s*[уy]|D\s*N)\s*(\d{1,4})(?!\w)"
+    for ev, m in match_words(words, pattern):
+        x, y, u, v = ev["box"]
+        if min(u - x, v - y) > 36 or max(u - x, v - y) > 360:
+            continue
+        yield dict(**ev, page=page, name=m[1] + " " + m[2], line=m[3], dn=m[4])
+
+
+def normalized(tag):
+    """Сравнивает полные индексы с учётом кириллических двойников."""
+    return re.sub(r"\s+", "", (tag or "").upper()).translate(
+        str.maketrans("ABCEHKMOPTX", "АВСЕНКМОРТХ")
+    )
+
+
+def bind_callouts(arrows, index):
+    """Связывает обозначение, направление и номер трубы только внутри одной редакции."""
+    for arrow in arrows:
+        name = normalized((arrow.get("connection") or {}).get("text", ""))
+        tag = normalized(arrow["line"])
+        if not name or not tag:
+            continue
+        for item in index:
+            code = normalized(item["line"])
+            if normalized(item["name"]) != name or code not in {tag, tag.split(".")[0]}:
+                continue
+            if (arrow["leg"] == "supply") != (code.split(".")[0] == "Т1"):
+                continue
+            matches = [
+                a
+                for a in arrows
+                if normalized((a.get("connection") or {}).get("text", "")) == name
+                and code in {normalized(a["line"]), normalized(a["line"]).split(".")[0]}
+            ]
+            arrow.setdefault("callouts", []).append(dict(item, weak=len(matches) != 1))
+
+
 def analyze_pdf(path, limit):
     """Ищет типы листов, идентификаторы, разрешения и признаки принадлежности."""
     with pdf.open(path, filetype="pdf") as doc:
@@ -107,6 +146,7 @@ def analyze_pdf(path, limit):
         marks = []
         clues = []
         raster = []
+        leaders = []
         withheld = False
         for p in doc:
             n = p.number + 1
@@ -158,6 +198,7 @@ def analyze_pdf(path, limit):
             elif role == "прочее" and re.search(r"ведомост|перечень|содержание тома", text, re.I):
                 role = "ведомость"
             if code:
+                leaders.extend(dict(q, stamp=code) for q in callouts(words, n))
                 for ev, m in match_words(stamp_words, MARK.pattern):
                     marks.append(dict(**ev, page=n, stamp=code))
                 for ev, m in match_words(
@@ -218,6 +259,7 @@ def analyze_pdf(path, limit):
                     pg = doc[item["page"] - 1]
                     geo = geometry(pg)
                     flow = extract(geo)
+                    bind_callouts(flow["arrows"], [q for q in leaders if q["stamp"] == code])
                     schemes.append(
                         dict(page=item["page"], frames=[f["box"] for f in geo["frames"]], **flow)
                     )

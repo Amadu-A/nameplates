@@ -48,7 +48,14 @@ def write(path, data):
     """Обновляет состояние атомарной заменой в пределах одного тома."""
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    for attempt in range(8):
+        try:
+            tmp.replace(path)
+            break
+        except PermissionError:
+            if os.name != "nt" or attempt == 7:
+                raise
+            time.sleep(0.025)
 
 
 @contextlib.contextmanager
@@ -363,7 +370,7 @@ class Jobs:
             and time.time() - (path / "status").stat().st_mtime > 3
         ):
             with lock(path / "lease") as free:
-                if free:
+                if free and read(path / "status") == status:
                     return dict(state="error", error="Обработка прервалась. Повторите загрузку.")
         if status["state"] == "done":
             status["result"] = read(path / "result")

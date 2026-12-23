@@ -237,6 +237,38 @@ def edition(doc, others, rules):
             if k == "heat_load" and not v["value"]:
                 for f in flows:
                     for alt in f["fields"][k]["options"]:
+                        if (
+                            label == "Насосная станция ГВС"
+                            and f["role"] == "downstream"
+                            and f["label"].lower().startswith("подача гвс /")
+                            and flows[chosen]["role"] == "inlet_candidate"
+                            and alt["role"] == "подача"
+                            and alt["unit"] == "Гкал/ч"
+                            and alt["status"] != "context"
+                            and len(alt["regimes"]) == 1
+                            and f["page"] == flows[chosen]["page"]
+                        ):
+                            related = sorted(
+                                {
+                                    q["raw"]
+                                    for q in context[k]
+                                    if q["value"] == alt["value"] and q["unit"] == alt["unit"]
+                                }
+                            )
+                            suggestion = dict(
+                                alt,
+                                status="review",
+                                role="Подача ГВС, выход",
+                                reason="Подача ГВС, выход. На вводе Q не указана. Сверьте режим по исходным данным и ТЗ. Связь с ТЗ не подтверждена."
+                                + (" Для сверки: " + " / ".join(related) if related else ""),
+                            )
+                            v["options"].append(suggestion)
+                            v["status"] = (
+                                "review"
+                                if len({x["value"] for x in v["options"]}) == 1
+                                else "conflict"
+                            )
+                            continue
                         context[k].append(
                             dict(
                                 alt,

@@ -96,7 +96,7 @@ def check_downloads(page, expected):
 def check_print(page):
     """Вызывает подготовку и проверяет страницу, которую печатает Chromium."""
     page.locator("[data-print]").click()
-    page.wait_for_function("window.prints === 1")
+    expect(page.locator("html")).to_have_attribute("data-prints", "1")
     image = page.locator("[data-print-sheet] img")
     assert image.evaluate("img => [img.style.width, img.style.height]") == ["100mm", "75mm"]
     printed = ARTIFACTS / "browser-print-100.pdf"
@@ -113,7 +113,9 @@ def check_editor(browser, url, errors):
     """Проходит повседневный рабочий сценарий, включая ошибки и восстановление."""
     page = browser.new_page(viewport={"width": 1320, "height": 1060}, accept_downloads=True)
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.add_init_script("window.prints = 0; window.print = () => window.prints++;")
+    page.add_init_script(
+        "window.prints = 0; window.print = () => document.documentElement.dataset.prints = ++window.prints;"
+    )
     page.goto(url)
     assert page.evaluate("!isSecureContext && typeof crypto.randomUUID === 'undefined'")
     catalog = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
@@ -136,7 +138,8 @@ def check_editor(browser, url, errors):
         expect(rows.nth(index).locator("[data-param-label]")).to_have_value(label)
         expect(rows.nth(index).locator("[data-param-value]")).to_have_value(value)
     expect(rows.nth(10).locator("[data-param-value]")).to_have_attribute("readonly", "")
-    assert page.locator("input[type=file][multiple]").count() == 1
+    assert page.locator("#plates input[type=file][multiple]").count() == 1
+    assert page.locator("#view-docs input[type=file][multiple]").count() == 1
     expect(page.locator("[data-upload]")).to_be_enabled()
     assert "NEO-" not in page.locator("body").inner_text()
     page.screenshot(path=ARTIFACTS / "editor.png", full_page=True)

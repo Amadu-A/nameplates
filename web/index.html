@@ -9,9 +9,20 @@
   <link rel="stylesheet" href="/static/css/style.css">
   <script type="module" src="/static/js/editor.js"></script>
   <style data-print-page></style>
+  <link rel="stylesheet" href="/static/studio/studio.css">
+  <script type="module" src="/static/js/documentation.js"></script>
 </head>
 <body class="page">
-  <main class="page__content">
+  <header class="topbar studio">
+  <div class="nav-inner">
+    <div class="logo-chip"><img src="/static/studio/logo-white.png" alt="Нео-Терм"></div>
+    <nav class="nav-links" role="tablist">
+      <button class="nav-link active" role="tab" id="tab-shields" aria-controls="plates" aria-selected="true">Шильды</button>
+      <button class="nav-link" role="tab" id="tab-docs" aria-controls="view-docs" tabindex="-1" aria-selected="false">Оформление документации<span class="badge-new">НОВОЕ</span></button>
+    </nav>
+  </div>
+</header>
+  <main class="page__content" id="plates" role="tabpanel" aria-labelledby="tab-shields">
     <header class="page__header"><h1>Студия шильдов НЕОТЕРМ</h1><a class="documents-link" href="#documents">Документы ↓</a></header>
     <div class="editor">
       <form class="plate-form panel" data-form novalidate>
@@ -96,5 +107,108 @@
     <img data-zoom-image alt="Увеличенный шильд">
   </dialog>
   <div class="print-sheet" data-print-sheet></div>
+<div class="studio" id="view-docs" role="tabpanel" aria-labelledby="tab-docs" hidden>
+<main class="layout">
+  <div>
+    <section class="card">
+      <h2><span class="stepnum">1</span> Загрузка файлов</h2>
+      <p class="sub">Добавьте документ или комплект в порядке сборки тома.</p>
+      <div class="upload-drop" id="drop">
+        <div class="drop-row"><b>Перетащите файлы сюда</b> или <button class="btn-primary" id="btn-add">Выбрать файлы</button></div>
+        <p class="formats">Текстовая часть · DOCX, DOC, PDF &nbsp;·&nbsp; Графическая часть · PDF, DWG, DXF, DOCX</p>
+        <input type="file" id="document-files" multiple hidden accept=".pdf,.docx,.doc,.dxf,.dwg">
+      </div>
+      <div id="filelist" class="filelist"></div>
+      <div id="mapping"></div>
+      <div id="document-status" role="status"></div>
+      <div class="actionrow"><button id="retry" hidden>Повторить загрузку</button><button id="discard" hidden>Удалить комплект</button></div>
+    </section>
+    <section class="card">
+      <h2><span class="stepnum">2</span> Профиль оформления</h2>
+      <p class="sub" id="recommendation">Слои можно применять вместе или по отдельности. Для оффера отключите формы ГОСТ.</p>
+      <div class="profiles">
+        <label class="profile on" id="prof-gost">
+          <input type="checkbox" checked>
+          <span class="pname">Регламентированные формы — ГОСТ <span class="def">авто</span></span>
+          <span class="pdesc">Опытный профиль. Титул и основная надпись по ГОСТ Р 21.101, спецификация по ГОСТ 21.110, ведомости, штампы, содержание. Отключите для офферов и служебных документов — останется только оформление текста.</span>
+          <div class="styleprev">
+            <div class="sp-head">Предпросмотр стилей</div>
+            <div class="sp-body">
+              <div class="sp-h1">1. Общие положения</div>
+              <div class="sp-h2">1.1. Назначение документа</div>
+              <div class="sp-txt">Основной текст 12 пт, по ширине, отступ 1,25 см. Содержание — поле TOC, ссылки — поля REF.</div>
+            </div>
+          </div>
+        </label>
+        <label class="profile on" id="prof-nt">
+          <input type="checkbox" checked>
+          <span class="pname">Фирменный стиль Нео-Терм <span class="def">авто · текстовая часть</span></span>
+          <span class="pdesc">Поверх текстовой части: фирменные шапки в колонтитулах, заголовки Tektur Tight, основной текст Tahoma 10, цвет 3672A5, точки-маркеры. Можно отключить — останутся только формы по ГОСТ.</span>
+          <div class="styleprev profile-nt">
+            <div class="sp-head">Предпросмотр стилей</div>
+            <div class="sp-body">
+              <div class="sp-h1">Руководство по эксплуатации</div>
+              <div class="sp-h2">Основные сведения об изделии</div>
+              <div class="sp-txt">Основной текст Tahoma 10. Заголовки — Tektur Tight, цвет 3672A5. Маркеры — точки фирменного синего.</div>
+            </div>
+          </div>
+        </label>
+      </div>
+    </section>
+    <section class="card">
+      <h2><span class="stepnum">3</span> Реквизиты — только недостающее</h2>
+      <p class="sub" id="field-note">Загрузите файлы, чтобы проверить найденные сведения.</p>
+      <div id="values"></div>
+    </section>
+    <section class="card">
+      <h2><span class="stepnum">4</span> Оформить</h2>
+      <p class="sub">DOCX и протокол изменений входят в комплект. Перед скачиванием проверьте страницы.</p>
+      <div class="actionrow">
+        <button class="btn-primary big" id="btn-run" disabled>Оформить</button>
+        <label class="pdfopt"><input type="checkbox" id="pdf-opt" checked> Также сформировать PDF</label>
+        <button id="cancel-doc" hidden>Отменить обработку</button>
+      </div>
+      <p id="format-status" class="progtxt" role="status"></p>
+    </section>
+    <section class="card" id="preview" hidden>
+      <h2>Предпросмотр — проверьте до скачивания</h2>
+      <p class="sub" id="preview-info"></p>
+      <div id="document-issues"></div>
+      <div id="page-strip"></div>
+      <div class="actionrow"><button id="prev-page">←</button><select id="page-select" aria-label="Страница"></select><button id="next-page">→</button><button id="zoom-out">−</button><span id="zoom-label">100%</span><button id="zoom-in">+</button><button id="edit-text">Править текст</button></div>
+      <div class="sheet-window"><div id="sheet-area"><img id="sheet-image" alt="Страница результата"></div></div>
+      <div class="actionrow"><button id="accept" class="btn-primary">Всё верно — показать файлы</button><button id="download-report">Скачать протокол</button><button id="view-report">Открыть протокол</button></div>
+    </section>
+    <section class="card" id="output" hidden><h2>Готовые файлы</h2><div class="results" id="downloads"></div></section>
+  </div>
+<aside>
+    <section class="card">
+      <h2>Что сервис сделает сам</h2>
+      <div class="side-list">
+        <div><span class="dot"></span>Стили заголовков и текста — по профилю</div>
+        <div><span class="dot"></span>Содержание — соберёт, даже если его нет</div>
+        <div><span class="dot"></span>Штампы — 16 правил автозаполнения</div>
+        <div><span class="dot"></span>Нумерация листов и сводка сходимости</div>
+        <div><span class="dot"></span>Титул, ведомости, спецификация (форма 1)</div>
+        <div><span class="dot"></span>Закладки и гиперссылки в PDF</div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Чего сервис не делает</h2>
+      <div class="side-list">
+        <div>— не рисует и не исправляет чертежи (они в САПР);</div>
+        <div>— не проверяет технические решения по смыслу;</div>
+        <div>— не заменяет вкладку «Шильды».</div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Секретность</h2>
+      <div class="side-list"><div>Файлы обрабатываются на сервере организации. Сеанс удаляется после часа бездействия. До допуска ИТ используйте документы без грифа ДСП.</div></div>
+    </section>
+  </aside>
+</main>
+<dialog id="edit-window"><h2>Правка текста</h2><select id="edit-block" aria-label="Текстовый блок"></select><textarea id="edit-value" rows="5" maxlength="4000" aria-label="Новое значение"></textarea><div class="actionrow"><button class="btn-primary" id="apply-edit">Применить и обновить</button><button id="close-edit">Отмена</button></div></dialog>
+<dialog id="protocol-window"><button id="close-report">Закрыть</button><iframe title="Протокол" sandbox></iframe></dialog>
+</div>
 </body>
 </html>
