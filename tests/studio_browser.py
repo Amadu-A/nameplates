@@ -50,6 +50,29 @@ def sample():
     )
 
 
+def check_card_headings(page):
+    """Сравнивает заголовки с подсказкой загрузки, включая скрытые до выдачи карточки."""
+    reference = page.locator(".drop-row b").evaluate("el => getComputedStyle(el).fontFamily")
+    for selector, count, size in [
+        ("#view-docs .layout > div > .card > h2", 6, "15px"),
+        ("#view-docs aside .card > h2", 3, "19px"),
+    ]:
+        styles = page.locator(selector).evaluate_all(
+            """els => els.map(el => {
+              const s = getComputedStyle(el);
+              return [s.fontFamily, s.fontSize, s.fontWeight, s.textTransform, s.letterSpacing];
+            })"""
+        )
+        assert styles == [[reference, size, "700", "none", "normal"]] * count
+    assert (
+        page.locator(".stepnum").evaluate_all(
+            "els => els.map(el => [el.offsetWidth, el.offsetHeight])"
+        )
+        == [[26, 26]] * 4
+    )
+    expect(page.locator(".profile-nt .sp-h1")).to_have_css("font-family", re.compile("TekturTight"))
+
+
 def check(base, channel):
     """Переключение, отмена, реальная правка, повторная сборка и стабильность файлов."""
     OUT.mkdir(exist_ok=True, parents=True)
@@ -71,6 +94,7 @@ def check(base, channel):
         p("#designation").fill("Сохранить при переключении")
         p("#tab-shields").press("ArrowRight")
         expect(p("#view-docs")).to_be_visible()
+        check_card_headings(page)
         assert (
             p(".topbar").evaluate("el=>getComputedStyle(el).backgroundColor") == "rgb(51, 51, 51)"
         )
@@ -161,6 +185,7 @@ def check(base, channel):
         p("#discard").click()
         expect(p("#btn-run")).to_be_disabled()
         page.set_viewport_size({"width": 390, "height": 860})
+        check_card_headings(page)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not errors, errors
         browser.close()

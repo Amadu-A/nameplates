@@ -6,6 +6,7 @@
 @font-face{font-family:'TekturTight';font-style:normal;font-weight:700;font-display:swap;src:url('fonts/tektur-tight-700.woff2') format('woff2')}
 @font-face{font-family:'TekturTight';font-style:normal;font-weight:800;font-display:swap;src:url('fonts/tektur-tight-800.woff2') format('woff2')}@font-face{font-family:'TekturTight';font-style:normal;font-weight:900;font-display:swap;src:url('fonts/tektur-tight-900.woff2') format('woff2')}
 .studio{
+  --card-title-size:15px;
   --bg:#f5f4f2;
   --card:#ffffff;
   --border:rgba(20,20,20,0.10);
@@ -56,7 +57,19 @@ h1,h2{font-family:'TekturTight','Tektur','Segoe UI',sans-serif;font-weight:400;t
 }
 
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px;margin-bottom:20px}
-.card h2{font-size:21px;display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.card h2{
+  font-family:inherit;
+  font-size:var(--card-title-size);
+  font-weight:700;
+  text-transform:none;
+  letter-spacing:normal;
+  /* Прежняя высота строки сохраняет положение номеров этапов и кнопок. */
+  min-height:calc(21px * 1.55);
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin-bottom:8px;
+}
 .stepnum{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;font-family:'Segoe UI',sans-serif}
 .tz-note{font-size:11.5px;color:var(--muted);margin-bottom:14px}
 .tz-note b{color:var(--secondary)}
@@ -112,7 +125,7 @@ h1,h2{font-family:'TekturTight','Tektur','Segoe UI',sans-serif;font-weight:400;t
 
 /* ===== Боковая колонка ===== */
 aside .card{padding:16px 18px}
-aside h2{font:inherit;font-weight:700;color:var(--fg-strong);text-transform:none;letter-spacing:0;margin-bottom:10px;display:block}
+aside .card h2{font-size:calc(var(--card-title-size) + 4px)}
 
 /* ===== Реквизиты ===== */
 .reqgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
@@ -189,7 +202,7 @@ dialog::backdrop{background:#15253588}
 dialog textarea{width:100%;resize:vertical;margin:12px 0}
 #protocol-window{max-width:95vw}
 #protocol-window iframe{width:100%;height:74vh;border:0}
-@media(max-width:700px){.mapping{grid-template-columns:1fr 1fr}.card{padding:16px 12px}.card h2{font-size:18px}.profile .pname{flex-wrap:wrap}.layout>*{min-width:0}.nav-links{flex-wrap:nowrap}.nav-link{padding:7px}.profiles{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.mapping{grid-template-columns:1fr 1fr}.card{padding:16px 12px}.card h2{min-height:calc(18px * 1.55)}.profile .pname{flex-wrap:wrap}.layout>*{min-width:0}.nav-links{flex-wrap:nowrap}.nav-link{padding:7px}.profiles{grid-template-columns:minmax(0,1fr)}}
 }
 body:has(#view-docs:not([hidden])){background:#f5f4f2}
 @media(prefers-reduced-motion:reduce){.studio *{transition:none!important}}
