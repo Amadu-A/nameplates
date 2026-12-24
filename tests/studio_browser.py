@@ -51,19 +51,30 @@ def sample():
 
 
 def check_card_headings(page):
-    """Сравнивает заголовки с подсказкой загрузки, включая скрытые до выдачи карточки."""
-    reference = page.locator(".drop-row b").evaluate("el => getComputedStyle(el).fontFamily")
-    for selector, count, size in [
-        ("#view-docs .layout > div > .card > h2", 6, "15px"),
-        ("#view-docs aside .card > h2", 3, "19px"),
-    ]:
-        styles = page.locator(selector).evaluate_all(
+    """Проверяет фирменные заголовки этапов и совпадение боковых с подсказкой загрузки."""
+
+    def styles(selector):
+        """Читает вычисленные стили, в том числе у скрытых до выдачи карточек."""
+        return page.locator(selector).evaluate_all(
             """els => els.map(el => {
               const s = getComputedStyle(el);
-              return [s.fontFamily, s.fontSize, s.fontWeight, s.textTransform, s.letterSpacing];
+              const family = s.fontFamily.split(',')[0].replaceAll('"', '');
+              return [family, s.fontSize, s.fontWeight, s.textTransform, s.letterSpacing];
             })"""
         )
-        assert styles == [[reference, size, "700", "none", "normal"]] * count
+
+    reference = styles(".drop-row b")
+    assert reference == [["Segoe UI", "15px", "700", "none", "normal"]]
+    assert styles("#view-docs aside .card > h2") == reference * 3
+    main = ["TekturTight", "19px", "700", "none", "normal"]
+    assert styles("#view-docs .layout > div > .card > h2") == [main] * 6
+    assert page.evaluate(
+        """async () => {
+          await document.fonts.ready;
+          return [...document.fonts].some(f => f.family === 'TekturTight'
+            && f.weight === '700' && f.status === 'loaded');
+        }"""
+    )
     assert (
         page.locator(".stepnum").evaluate_all(
             "els => els.map(el => [el.offsetWidth, el.offsetHeight])"

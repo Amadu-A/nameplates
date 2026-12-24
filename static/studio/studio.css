@@ -6,7 +6,7 @@
 @font-face{font-family:'TekturTight';font-style:normal;font-weight:700;font-display:swap;src:url('fonts/tektur-tight-700.woff2') format('woff2')}
 @font-face{font-family:'TekturTight';font-style:normal;font-weight:800;font-display:swap;src:url('fonts/tektur-tight-800.woff2') format('woff2')}@font-face{font-family:'TekturTight';font-style:normal;font-weight:900;font-display:swap;src:url('fonts/tektur-tight-900.woff2') format('woff2')}
 .studio{
-  --card-title-size:15px;
+  --studio-font-size:15px;
   --bg:#f5f4f2;
   --card:#ffffff;
   --border:rgba(20,20,20,0.10);
@@ -26,7 +26,7 @@
 }
 
 .studio.topbar{background:#333}
-.studio{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;color:var(--fg);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.studio{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;color:var(--fg);font-size:var(--studio-font-size);line-height:1.55;-webkit-font-smoothing:antialiased}
 
 @scope (.studio) {
 *{box-sizing:border-box;margin:0;padding:0}
@@ -58,8 +58,7 @@ h1,h2{font-family:'TekturTight','Tektur','Segoe UI',sans-serif;font-weight:400;t
 
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px;margin-bottom:20px}
 .card h2{
-  font-family:inherit;
-  font-size:var(--card-title-size);
+  font-size:calc(var(--studio-font-size) + 4px);
   font-weight:700;
   text-transform:none;
   letter-spacing:normal;
@@ -125,7 +124,7 @@ h1,h2{font-family:'TekturTight','Tektur','Segoe UI',sans-serif;font-weight:400;t
 
 /* ===== Боковая колонка ===== */
 aside .card{padding:16px 18px}
-aside .card h2{font-size:calc(var(--card-title-size) + 4px)}
+aside .card h2{font-family:inherit;font-size:inherit}
 
 /* ===== Реквизиты ===== */
 .reqgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
